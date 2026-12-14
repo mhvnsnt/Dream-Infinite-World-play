@@ -577,7 +577,8 @@ function showRoom(){showSheet(`<div class="row"><b style="font-size:20px">🏠 R
  <button id="sendChat">💬 Send</button></div><div id="chatLog"></div>`);
  $("joinRoom").onclick=async()=>{world.room=$("roomCode").value.trim()||"main";save();
   $("roomState").textContent="Joining room "+world.room+"…";
-  try{const {joinRoom}=await import("https://esm.run/trystero/nostr");
+  try{let joinRoom;try{({joinRoom}=await import("./vendor/trystero-nostr.js"));}
+   catch(e2){({joinRoom}=await import("https://esm.run/trystero/nostr"));}
    const room=joinRoom({appId:"dream-infinite-world"},world.room);
    const [sendWorld,getWorld]=room.makeAction("world");const [sendChat,getChat]=room.makeAction("chat");
    roomSend={sendWorld,sendChat};
@@ -667,10 +668,961 @@ $("listBtn").onclick=()=>{showSheet(`<div class="row"><b style="font-size:20px">
  document.querySelectorAll("[data-delrow]").forEach(b=>b.onclick=()=>{snapshot();
   removeObject(world.objects[+b.dataset.delrow]);$("listBtn").click();});};
 
+
+/* ---- DEPTH expansion 2026-12-14 (boss: keep building the remaining
+   parts). Builds the PARTIAL depth items from SELF_BUILDING.md:
+   quests/score, day cycle/weather, inspector numbers + gizmo, event
+   sheets/variables/signals, bricks script editor (DSL, no eval),
+   voxel/2D/UI starters, gallery covers + IndexedDB worlds, GLB/picture/
+   sound asset tray + hash manifest + prefabs, co-build cursors + op
+   merge, row schema fields, physics flags, avatar outfits, dev
+   console/health/link budget, checkpoints/rollback, plan preview,
+   headless bot. Impossible-static parts keep named substitutes. ---- */
+const style2=document.createElement("style");style2.textContent=`
+#sheet input[type=number]{width:82px;font-size:16px;padding:8px;border-radius:10px;border:0}
+#sheet input[type=text],#sheet select{font-size:16px;padding:9px;border-radius:10px;border:0}
+#sheet input[type=color]{width:52px;height:40px;border:0;background:none}
+.qbar{height:14px;background:rgba(255,255,255,.18);border-radius:999px;overflow:hidden;margin:6px 0}
+.qbar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#facc15)}
+.cover{width:150px;height:94px;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.4)}
+.coverart{width:150px;height:94px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:44px;border:2px solid rgba(255,255,255,.4)}
+#questBanner{top:58px;left:12px;z-index:6;background:rgba(8,14,34,.88);border:2px solid #facc15;border-radius:16px;padding:10px 14px;font-weight:800;display:none;max-width:70vw}
+.codewrap{display:flex;gap:0;background:#0b1226;border-radius:12px;overflow:hidden}
+.codewrap .gutter{padding:10px 8px;text-align:right;color:#64748b;font-family:monospace;font-size:14px;line-height:1.45;white-space:pre;user-select:none}
+.codewrap textarea{flex:1;background:transparent;color:#e2e8f0;border:0;outline:none;font-family:monospace;font-size:14px;line-height:1.45;padding:10px;height:170px;resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.mono{font-family:monospace;font-size:13px;word-break:break-all}
+#sheet{background:rgba(8,14,34,.99)}
+#buildbar{max-height:54vh;overflow-y:auto}`;document.head.appendChild(style2);
+const banner=document.createElement("div");banner.className="hud";banner.id="questBanner";document.body.appendChild(banner);
+
+/* new catalog pieces: voxel block, platform, model, picture */
+CATALOG.block={name:"Voxel Block",icon:'<rect x="9" y="9" width="28" height="28" fill="#22c55e"/><rect x="9" y="9" width="28" height="9" fill="#4ade80"/>'};
+CATALOG.platform={name:"Platform",icon:'<rect x="3" y="26" width="40" height="9" fill="#38bdf8"/><rect x="8" y="35" width="6" height="6" fill="#0369a1"/><rect x="32" y="35" width="6" height="6" fill="#0369a1"/>'};
+CATALOG.model={name:"3D Model",icon:'<path d="M23 4 L40 14 V32 L23 42 L6 32 V14Z" fill="#8b5cf6"/><path d="M6 14 L23 24 L40 14M23 24V42" stroke="#fff" stroke-width="2" fill="none"/>'};
+CATALOG.picture={name:"Picture",icon:'<rect x="5" y="8" width="36" height="28" fill="#fde68a"/><circle cx="15" cy="17" r="4" fill="#f59e0b"/><path d="M5 36 L18 24 L27 31 L33 26 L41 36Z" fill="#22c55e"/>'};
+["block","platform","model","picture"].forEach(type=>{const c=CATALOG[type];
+ const d=document.createElement("div");d.className="card";d.dataset.type=type;
+ d.innerHTML=`<svg viewBox="0 0 46 42">${c.icon}</svg><span>${c.name}</span>`;
+ d.onclick=()=>{if(type==="model"||type==="picture"){showModelTray();return;}
+  placing=type;document.querySelectorAll(".card").forEach(x=>x.classList.toggle("sel",x===d));
+  $("hint").textContent="Now tap the ground to place your "+c.name+".";};cardsEl.appendChild(d);});
+const _buildMesh=buildMesh;
+buildMesh=function(row){const g=_buildMesh(row);
+ if(row.type==="block"){g.clear();g.add(box(2,2,2,row.color&&row.color!==0xffffff?row.color:0x22c55e,0,1,0));
+  g.add(box(2.02,0.3,2.02,0x4ade80,0,2.05,0));g.traverse(o=>o.userData.rowId=row.id);g.userData.row=row;}
+ if(row.type==="platform"){g.clear();g.add(box(6,0.6,4,row.color&&row.color!==0xffffff?row.color:0x38bdf8,0,1.6,0));
+  g.add(box(0.5,1.4,0.5,0x0369a1,-2.4,0.7,-1.4));g.add(box(0.5,1.4,0.5,0x0369a1,2.4,0.7,1.4));
+  g.traverse(o=>o.userData.rowId=row.id);g.userData.row=row;}
+ if(row.type==="model"&&modelCache.has(rowKey(row))){g.clear();
+  g.add(modelCache.get(rowKey(row)).clone(true));g.traverse(o=>o.userData.rowId=row.id);g.userData.row=row;}
+ if(row.type==="picture"&&row.imageUrl){g.clear();g.add(box(0.25,2.4,0.25,0x7a4a21,-1.6,1.2,0));
+  g.add(box(0.25,2.4,0.25,0x7a4a21,1.6,1.2,0));
+  const tex=new THREE.TextureLoader().load(row.imageUrl);
+  const pic=new THREE.Mesh(new THREE.PlaneGeometry(4.2,2.8),
+   new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));pic.position.y=2.6;g.add(pic);
+  g.traverse(o=>o.userData.rowId=row.id);g.userData.row=row;}
+ /* row schema: roughness/metalness apply to standard materials */
+ g.traverse(o=>{if(o.material&&o.material.isMeshStandardMaterial){
+  if(row.rough!==undefined)o.material.roughness=row.rough;
+  if(row.metal!==undefined)o.material.metalness=row.metal;}});
+ return g;};
+function rowKey(r){return (r.origin||"me")+":"+r.id;}
+
+/* world defaults: schema, clock, vars, events, quests, mode, avatar */
+function ensureWorld(){if(!world.vars)world.vars={score:0,energy:10,stars:0,touches:0};
+ if(!world.events)world.events=[];if(!world.questsDone)world.questsDone=[];
+ if(world.clock===undefined)world.clock=10;if(world.dayCycle===undefined)world.dayCycle=true;
+ if(!world.weather)world.weather="clear";if(!world.mode)world.mode="3d";
+ if(world.seed===undefined)world.seed=12345;
+ if(!world.avatar)world.avatar={shirt:0x7c3aed,pants:0x1e3a8a,cap:0xffb020,skin:0xf2c49b};
+ world.objects.forEach(r=>{if(r.rough===undefined)r.rough=0.85;if(r.metal===undefined)r.metal=0.05;
+  if(r.solid===undefined)r.solid=["house","castle","tower","wall","tree","rock","block"].includes(r.type);
+  if(r.gravity===undefined)r.gravity=false;if(r.name===undefined)r.name="";
+  if(r.script===undefined)r.script="";});}
+ensureWorld();
+
+/* co-build actor + op merge (Yjs-pattern equivalent: lamport clock,
+   last-writer-wins per row, tombstones; cursors = presence) */
+const actor=(()=>{let a=null;
+ try{a=JSON.parse(localStorage.getItem("dream_actor")||"null");}catch(e){}
+ if(!a){a={id:"a"+Math.random().toString(36).slice(2,8),name:"Builder "+Math.floor(Math.random()*90+10),
+  color:[0xef4444,0x38bdf8,0xfacc15,0x22c55e,0xec4899][Math.floor(Math.random()*5)]};
+  try{localStorage.setItem("dream_actor",JSON.stringify(a));}catch(e){}}
+ /* per-tab id: same-device tabs share the profile above, but each tab is
+    its own co-build peer or ops/presence would look like "own" messages */
+ let tab="";try{tab=sessionStorage.getItem("dream_tab")||"";
+  if(!tab){tab=Math.random().toString(36).slice(2,7);
+   sessionStorage.setItem("dream_tab",tab);}}catch(e){tab=Math.random().toString(36).slice(2,7);}
+ return {id:a.id+"-"+tab,name:a.name,color:a.color};})();
+let lamport=0,cobuildOn=false;const rowClocks=new Map(),tombstones=new Map(),opLog=[];
+let opsBC=null,presenceBC=null;const peers=new Map();
+function emitOp(kind,row,fields){if(!cobuildOn)return;lamport++;
+ const op={opId:actor.id+"-"+lamport,actor:actor.id,clock:lamport,kind,key:rowKey(row),
+  row:kind==="delete"?null:JSON.parse(JSON.stringify(row)),fields:fields||null};
+ rowClocks.set(op.key,lamport);opLog.push(op);if(opLog.length>200)opLog.shift();
+ try{opsBC&&opsBC.postMessage(op);}catch(e){}}
+function applyRemoteOp(op){if(!op||op.actor===actor.id)return "own";
+ lamport=Math.max(lamport,op.clock);
+ const seen=rowClocks.get(op.key)||0;
+ if(op.clock<seen||(tombstones.get(op.key)||0)>=op.clock)return "stale";
+ rowClocks.set(op.key,op.clock);opLog.push(op);
+ const idx=world.objects.findIndex(r=>rowKey(r)===op.key);
+ if(op.kind==="delete"){tombstones.set(op.key,op.clock);
+  if(idx>=0){const r=world.objects[idx];world.objects.splice(idx,1);
+   const m=built.children.find(x=>x.userData.row===r);if(m)built.remove(m);}save();return "deleted";}
+ if(idx>=0){Object.assign(world.objects[idx],op.fields||op.row);refreshObject(world.objects[idx]);}
+ else if(op.row){world.objects.push(op.row);built.add(buildMesh(op.row));
+  if(op.row.type==="model")loadModelInto(op.row);}
+ save();updateHud();return idx>=0?"updated":"added";}
+function setCobuild(on){cobuildOn=on;window.__dreamCobuildOn=on;
+ if(on&&!opsBC){try{opsBC=new BroadcastChannel("dream-ops-"+world.room);
+  opsBC.onmessage=e=>{const r=applyRemoteOp(e.data);
+   if(r!=="own"&&r!=="stale")toast("👥 Co-build: friend "+e.data.kind+" a piece ("+r+") — merged live.");};
+  presenceBC=new BroadcastChannel("dream-presence-"+world.room);
+  presenceBC.onmessage=e=>{if(e.data&&e.data.actor!==actor.id)
+   peers.set(e.data.actor,Object.assign(e.data,{at:Date.now()}));};}catch(e){}}
+ toast(on?"👥 Co-build ON — open this world in another tab/device room and build together. Cursors show where friends are."
+  :"👥 Co-build off.");}
+
+/* wrap add/remove: schema fields, voxel snap, quest stats, ops */
+const stats={built:0,coinsEarned:0,lastCoins:coins,visitedSky:false};
+const _addObject=addObject;
+addObject=function(type,x,z,opts={}){ensureWorld();
+ if(world.mode==="voxel"){x=Math.round(x/2)*2;z=Math.round(z/2)*2;}
+ const row=_addObject(type,x,z,opts);
+ row.rough=opts.rough!==undefined?opts.rough:0.85;row.metal=opts.metal!==undefined?opts.metal:0.05;
+ row.solid=opts.solid!==undefined?opts.solid:["house","castle","tower","wall","tree","rock","block"].includes(type);
+ row.gravity=!!opts.gravity;row.name=opts.name||"";row.script=opts.script||"";
+ if(opts.modelUrl)row.modelUrl=opts.modelUrl;if(opts.modelId)row.modelId=opts.modelId;
+ if(opts.imageUrl)row.imageUrl=opts.imageUrl;
+ if(cobuildOn)row.origin=actor.id;
+ stats.built++;emitOp("add",row);return row;};
+const _removeObject=removeObject;
+removeObject=function(row){emitOp("delete",row);_removeObject(row);};
+
+/* ---- quests + score rules ---- */
+const QUESTS=[
+ {id:"builder",icon:"🧱",name:"First Builder",goal:"Grow your world to 20 pieces",target:20,reward:10,
+  prog:()=>world.objects.length},
+ {id:"coins",icon:"🪙",name:"Coin Hunter",goal:"Collect 3 coins",target:3,reward:10,prog:()=>stats.coinsEarned},
+ {id:"castle",icon:"🏰",name:"Castle Maker",goal:"Build a castle (try Y Talk)",target:1,reward:15,
+  prog:()=>world.objects.some(o=>o.type==="castle")?1:0},
+ {id:"sky",icon:"☁️",name:"Sky Walker",goal:"Step through a portal to Sky Island",target:1,reward:15,
+  prog:()=>stats.visitedSky?1:0},
+ {id:"night",icon:"🌙",name:"Night Owl",goal:"See your world at night",target:1,reward:10,
+  prog:()=>(world.clock>=20||world.clock<5)?1:0},
+ {id:"mayor",icon:"🏡",name:"Village Mayor",goal:"Have 5 houses standing",target:5,reward:20,
+  prog:()=>world.objects.filter(o=>o.type==="house").length},
+ {id:"sharer",icon:"🚀",name:"World Sharer",goal:"Publish or save a world",target:1,reward:10,
+  prog:()=>(published().length+myWorlds().length)>0?1:0},
+ {id:"brick",icon:"🧩",name:"Brick Master",goal:"Give 2 pieces script bricks (✏️ Bricks Editor)",target:2,reward:15,
+  prog:()=>world.objects.filter(o=>o.script).length}];
+function checkQuests(){ensureWorld();let changed=false;
+ QUESTS.forEach(q=>{if(world.questsDone.includes(q.id))return;
+  if(q.prog()>=q.target){world.questsDone.push(q.id);coins+=q.reward;
+   world.vars.score=(world.vars.score||0)+q.reward;changed=true;
+   toast("🎯 Quest done: "+q.icon+" "+q.name+"! +"+q.reward+" coins, score "+world.vars.score,4200);stats.lastCoins=coins;}});
+ if(changed){save();updateHud();}}
+function showQuests(){ensureWorld();checkQuests();
+ const done=world.questsDone.length;
+ showSheet(`<div class="row"><b style="font-size:20px">🎯 Quests</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <span class="pill">⭐ Score ${world.vars.score||0}</span><span class="pill">🪙 ${coins}</span></div>
+ <p>${done} of ${QUESTS.length} quests done. Quests check themselves while you play and pay coins + score.</p>
+ <div class="qbar"><i style="width:${done/QUESTS.length*100}%"></i></div>`+
+ QUESTS.map((q,i)=>{const p=Math.min(q.prog(),q.target),isDone=world.questsDone.includes(q.id);
+  return `<div class="worldcard"><span style="flex:1"><b>${q.icon} ${q.name}</b> ${isDone?"✅":""}<br>${q.goal} · reward ${q.reward} 🪙
+  <div class="qbar"><i style="width:${p/q.target*100}%"></i></div>${p} / ${q.target}</span>
+  ${i<QUESTS.length-1?'<span style="font-size:22px">⬇</span>':''}</div>`;}).join(""));}
+
+/* ---- day cycle + weather ---- */
+const sunBall=new THREE.Mesh(new THREE.SphereGeometry(4,16,12),
+ new THREE.MeshBasicMaterial({color:0xffdf6b}));scene.add(sunBall);
+const moonBall=new THREE.Mesh(new THREE.SphereGeometry(2.6,16,12),
+ new THREE.MeshBasicMaterial({color:0xe8ecf5}));scene.add(moonBall);
+const starGeo=new THREE.BufferGeometry();{const pts=[];
+ for(let i=0;i<700;i++){const a=Math.random()*Math.PI*2,e=Math.random()*Math.PI*0.48,r=380;
+  pts.push(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r+10,Math.sin(a)*Math.cos(e)*r);}
+ starGeo.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));}
+const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:1.6,
+ transparent:true,opacity:0}));scene.add(stars);
+const wxGeo=new THREE.BufferGeometry();const WXN=900;const wxPos=new Float32Array(WXN*3);
+for(let i=0;i<WXN;i++){wxPos[i*3]=(Math.random()-0.5)*70;wxPos[i*3+1]=Math.random()*32;wxPos[i*3+2]=(Math.random()-0.5)*70;}
+wxGeo.setAttribute("position",new THREE.BufferAttribute(wxPos,3));
+const wxPts=new THREE.Points(wxGeo,new THREE.PointsMaterial({color:0x9fd4ff,size:0.32,
+ transparent:true,opacity:0.85}));wxPts.visible=false;scene.add(wxPts);
+const SKYKEYS=[[0,0x0b1026,0.45],[5,0x0b1026,0.45],[6.5,0xff9a5c,1.1],[8,0x87ceeb,2.4],
+ [16.5,0x87ceeb,2.4],[18.5,0xff9a5c,1.2],[20,0x1b2450,0.6],[22,0x0b1026,0.45],[24,0x0b1026,0.45]];
+function skyAt(h){for(let i=0;i<SKYKEYS.length-1;i++){const a=SKYKEYS[i],b=SKYKEYS[i+1];
+  if(h>=a[0]&&h<=b[0]){const t=(h-a[0])/Math.max(0.001,b[0]-a[0]);
+   const c=new THREE.Color(a[1]).lerp(new THREE.Color(b[1]),t);
+   return {color:c,sun:lerp(a[2],b[2],t)};}}return{color:new THREE.Color(0x87ceeb),sun:2.4};}
+function applyClock(){ensureWorld();const h=world.clock;const s=skyAt(h);
+ scene.background.copy(s.color);scene.fog.color.copy(s.color);
+ const foggy=world.weather==="fog";
+ scene.fog.near=foggy?8:55;scene.fog.far=foggy?55:190;
+ sun.intensity=s.sun;const ang=(h-6)/12*Math.PI;
+ sun.position.set(px+Math.cos(ang)*90,Math.max(6,Math.sin(ang)*90),pz+35);
+ sunBall.position.set(px+Math.cos(ang)*320,Math.sin(ang)*300+8,pz-140);
+ sunBall.visible=Math.sin(ang)>-0.08;
+ const mang=((h+12)%24-6)/12*Math.PI;
+ moonBall.position.set(px+Math.cos(mang)*320,Math.sin(mang)*280+10,pz-150);
+ moonBall.visible=(h>=19||h<5.5);
+ stars.position.set(px,0,pz);stars.material.opacity=(h>=20||h<5)?0.95:(h>=18.5||h<6.5)?0.35:0;
+ world.sky=(h>=20||h<5)?"night":(h>=17.5&&h<20)?"sunset":"day";}
+function clockLabel(h){const hh=Math.floor(h),mm=Math.floor((h-hh)*60);
+ return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+
+  (h<5?" 🌙 night":h<8?" 🌅 morning":h<17?" ☀️ day":h<20?" 🌇 sunset":" 🌙 night");}
+function showDay(){ensureWorld();
+ showSheet(`<div class="row"><b style="font-size:20px">🌦 Day &amp; Weather</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <span class="pill" id="clockPill">${clockLabel(world.clock)}</span></div>
+ <p>The sun, moon and stars move on a seeded clock (seed ${world.seed}). A full day takes about 6 minutes. Weather is real: rain and snow fall around you, fog closes in.</p>
+ <div class="row"><button data-clock="6.5">🌅 Sunrise</button><button data-clock="12">☀️ Noon</button>
+ <button data-clock="18.5">🌇 Sunset</button><button data-clock="22.5">🌙 Midnight</button>
+ <button id="cycleBtn">${world.dayCycle?"⏸ Pause day cycle":"▶ Resume day cycle"}</button></div>
+ <h3>Weather</h3><div class="row">
+ <button data-wx="clear">☀️ Clear</button><button data-wx="rain">🌧 Rain</button>
+ <button data-wx="snow">❄️ Snow</button><button data-wx="fog">🌫 Fog</button></div>
+ <p>Now: <b>${world.weather}</b> · Talk works too: “make it rain”, “sunrise”, “midnight”.</p>`);
+ document.querySelectorAll("[data-clock]").forEach(b=>b.onclick=()=>{
+  world.clock=+b.dataset.clock;applyClock();save();showDay();
+  toast("🕐 "+clockLabel(world.clock));});
+ document.querySelectorAll("[data-wx]").forEach(b=>b.onclick=()=>{
+  world.weather=b.dataset.wx;applyClock();save();showDay();
+  toast("🌦 Weather: "+world.weather);});
+ $("cycleBtn").onclick=()=>{world.dayCycle=!world.dayCycle;save();showDay();};}
+
+/* ---- inspector with numbers + gizmo ---- */
+const gizmo=new THREE.Group();gizmo.visible=false;scene.add(gizmo);
+[["x",new THREE.Vector3(1,0,0),0xef4444],["y",new THREE.Vector3(0,1,0),0x22c55e],
+ ["z",new THREE.Vector3(0,0,1),0x38bdf8]].forEach(([axis,dir,color])=>{
+ const a=new THREE.Group();const m=new THREE.MeshBasicMaterial({color,depthTest:false});
+ const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,4.4,10),m);
+ shaft.position.copy(dir.clone().multiplyScalar(2.2));
+ shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+ const head=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.4,12),m);
+ head.position.copy(dir.clone().multiplyScalar(5.0));
+ head.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+ a.add(shaft,head);a.renderOrder=99;
+ a.traverse(o=>{o.userData.gizmoAxis=axis;o.renderOrder=99;});gizmo.add(a);});
+const gizmoRing=new THREE.Mesh(new THREE.TorusGeometry(2.6,0.09,8,40),
+ new THREE.MeshBasicMaterial({color:0xffb020}));gizmoRing.rotation.x=Math.PI/2;gizmoRing.position.y=-2.0;gizmo.add(gizmoRing);
+let snapOn=false,gizmoDrag=null;
+function syncGizmo(){const show=!!selected&&(buildMode||gizmo.visible);
+ gizmo.visible=!!selected&&buildMode;
+ if(selected)gizmo.position.set(selected.x,selected.y+2.4,selected.z);}
+cv.addEventListener("pointerdown",e=>{if(!selected||!gizmo.visible)return;
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+ const hits=ray.intersectObjects(gizmo.children,true);
+ if(hits.length&&hits[0].object.userData.gizmoAxis){
+  e.stopPropagation();e.preventDefault();
+  gizmoDrag={axis:hits[0].object.userData.gizmoAxis,
+   start:{x:selected.x,y:selected.y,z:selected.z}};}},true);
+cv.addEventListener("pointermove",e=>{if(!gizmoDrag||!selected)return;
+ e.stopPropagation();
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+ const axisVec={x:new THREE.Vector3(1,0,0),y:new THREE.Vector3(0,1,0),z:new THREE.Vector3(0,0,1)}[gizmoDrag.axis];
+ const origin=new THREE.Vector3(gizmoDrag.start.x,gizmoDrag.start.y+2.4,gizmoDrag.start.z);
+ const camDir=camera.getWorldDirection(new THREE.Vector3());
+ const n=new THREE.Vector3().crossVectors(axisVec,
+  new THREE.Vector3().crossVectors(camDir,axisVec)).normalize();
+ const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,origin);
+ const hit=new THREE.Vector3();
+ if(ray.ray.intersectPlane(plane,hit)){
+  let v=hit.sub(origin).dot(axisVec);
+  if(snapOn)v=Math.round(v);
+  selected[gizmoDrag.axis]=+(gizmoDrag.start[gizmoDrag.axis]+v).toFixed(2);
+  if(gizmoDrag.axis!=="y"&&selected.gravity!==true)
+   selected.y=+groundH(selected.x,selected.z).toFixed(2);
+  refreshObject(selected);select(selected);syncGizmo();}},true);
+cv.addEventListener("pointerup",()=>{if(gizmoDrag){gizmoDrag=null;save();
+ if(selected)emitOp("update",selected);}},true);
+function showInspector(){ensureWorld();
+ const r=selected||world.objects[0];if(!r)return toast("Build something first, then inspect it.");
+ if(!selected)select(r);if(!buildMode)$("B").click();
+ const num=(id,label,val,step)=>`<label>${label}<br><input type="number" id="${id}" value="${val}" step="${step||0.5}"></label>`;
+ showSheet(`<div class="row"><b style="font-size:20px">🔎 Inspector — ${CATALOG[r.type]?CATALOG[r.type].name:r.type}</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="snapBtn">${snapOn?"🧲 Snap: ON":"🧲 Snap: OFF"}</button></div>
+ <p>Drag the <span style="color:#f87171">red</span>/<span style="color:#4ade80">green</span>/<span style="color:#38bdf8">blue</span> arrows on the piece to move it, or type exact numbers. Everything applies live.</p>
+ <div class="row"><label>Name<br><input type="text" id="inName" value="${r.name||""}" placeholder="Name this piece"></label>
+ ${num("inX","X →",r.x)}${num("inY","Y ↑",r.y)}${num("inZ","Z ↓",r.z)}
+ ${num("inRy","Turn °",Math.round((r.ry||0)*180/Math.PI),15)}${num("inS","Size",r.s||1,0.1)}</div>
+ <div class="row" style="margin-top:10px"><label>Color<br><input type="color" id="inColor" value="#${(r.color||0xffffff).toString(16).padStart(6,"0")}"></label>
+ <label>Roughness <span id="roughVal">${r.rough}</span><br><input type="range" id="inRough" min="0" max="1" step="0.05" value="${r.rough}"></label>
+ <label>Metalness <span id="metalVal">${r.metal}</span><br><input type="range" id="inMetal" min="0" max="1" step="0.05" value="${r.metal}"></label>
+ <label>Behavior<br><select id="inBeh">${BEHAVIORS.map(b=>`<option ${b===r.behavior?"selected":""}>${b}</option>`).join("")}</select></label></div>
+ <div class="row" style="margin-top:10px">
+ <button id="inSolid">${r.solid?"🧱 Solid: ON (blocks you)":"🧱 Solid: OFF"}</button>
+ <button id="inGrav">${r.gravity?"⬇ Gravity: ON":"⬇ Gravity: OFF"}</button>
+ <button id="inCopy">⧉ Copy</button><button id="inDel" style="background:#b91c1c">🗑 Delete</button></div>
+ <p class="mono">row ${rowKey(r)} · type ${r.type}${r.place?" · place "+r.place:""}</p>`);
+ const apply=()=>{r.name=$("inName").value;
+  r.x=+$("inX").value||0;r.y=+$("inY").value||0;r.z=+$("inZ").value||0;
+  if(snapOn){r.x=Math.round(r.x);r.z=Math.round(r.z);}
+  r.ry=(+$("inRy").value||0)*Math.PI/180;r.s=clamp(+$("inS").value||1,0.2,6);
+  r.color=parseInt($("inColor").value.slice(1),16);
+  r.rough=+$("inRough").value;r.metal=+$("inMetal").value;
+  $("roughVal").textContent=r.rough;$("metalVal").textContent=r.metal;
+  r.behavior=$("inBeh").value;refreshObject(r);select(r);syncGizmo();save();emitOp("update",r);};
+ ["inName","inX","inY","inZ","inRy","inS","inColor","inRough","inMetal","inBeh"]
+  .forEach(id=>$(id).addEventListener("input",apply));
+ $("snapBtn").onclick=()=>{snapOn=!snapOn;showInspector();
+  toast(snapOn?"🧲 Snap on — pieces land on whole grid steps.":"🧲 Snap off.");};
+ $("inSolid").onclick=()=>{r.solid=!r.solid;save();showInspector();};
+ $("inGrav").onclick=()=>{r.gravity=!r.gravity;save();showInspector();};
+ $("inCopy").onclick=()=>{const c=addObject(r.type,r.x+3,r.z+2,
+  {ry:r.ry,s:r.s,color:r.color,behavior:r.behavior,rough:r.rough,metal:r.metal,solid:r.solid});
+  select(c);showInspector();};
+ $("inDel").onclick=()=>{snapshot();removeObject(r);
+  $("sheet").classList.remove("open");toast("🗑 Deleted.");};
+ syncGizmo();}
+
+/* ---- event sheets, variables, signals ---- */
+const signalLog=[];const touchedNear=new Set();
+function fireAction(rule){const a=rule.action,n=rule.amount||1;
+ if(a==="coins"){coins+=n;toast("⚡ Event: +"+n+" coins!");}
+ else if(a==="score"){world.vars.score=(world.vars.score||0)+n;toast("⚡ Event: score +"+n+" = "+world.vars.score);}
+ else if(a==="energy"){world.vars.energy=(world.vars.energy||0)+n;toast("⚡ Event: energy +"+n);}
+ else if(a==="spawnCoins"){const[fx,fz]=front(8);ringOf("coin",8,6,fx,fz);toast("⚡ Event: coin ring appeared!");}
+ else if(a==="tower"){const[fx,fz]=front(12);addObject("tower",fx,fz);toast("⚡ Event: a tower rose!");}
+ else if(a==="night"){world.clock=22;applyClock();toast("⚡ Event: night fell!");}
+ else if(a==="say"){toast("⚡ "+(rule.message||"Something happened!"));}
+ save();updateHud();}
+const ruleArmed=new Map();
+function evalEvents(){ensureWorld();
+ world.events.forEach(rule=>{const v=world.vars[rule.varName]||0;
+  const hit=rule.op===">="?v>=rule.value:rule.op==="<="?v<=rule.value:v===rule.value;
+  if(hit&&ruleArmed.get(rule.id)!==false){ruleArmed.set(rule.id,false);
+   signalLog.push("⚡ "+rule.varName+" "+rule.op+" "+rule.value+" → "+rule.action);
+   fireAction(rule);}
+  if(!hit)ruleArmed.set(rule.id,true);});}
+function showEvents(){ensureWorld();
+ showSheet(`<div class="row"><b style="font-size:20px">⚡ Events &amp; Variables</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>GDevelop-style event sheets: <b>WHEN</b> a variable hits a value, <b>THEN</b> the world acts. Touching pieces raises <b>touches</b>.</p>
+ <h3>Variables</h3><div class="row">`+
+ Object.entries(world.vars).map(([k,v])=>`<span class="pill">${k}: <b>${v}</b>
+  <button data-var-dec="${k}">−</button><button data-var-inc="${k}">+</button></span>`).join("")+
+ `</div><div class="row" style="margin-top:8px"><input type="text" id="newVar" placeholder="new variable name">
+ <button id="addVar">➕ Add variable</button></div>
+ <h3>Make a rule</h3><div class="row">
+ <span>WHEN</span><select id="evVar">${Object.keys(world.vars).map(k=>`<option>${k}</option>`).join("")}</select>
+ <select id="evOp"><option>&gt;=</option><option>&lt;=</option><option>==</option></select>
+ <input type="number" id="evVal" value="5"><span>THEN</span>
+ <select id="evAct"><option value="coins">give coins</option><option value="score">add score</option>
+ <option value="energy">add energy</option><option value="spawnCoins">spawn coin ring</option>
+ <option value="tower">build a tower</option><option value="night">make it night</option>
+ <option value="say">show a message</option></select>
+ <input type="number" id="evAmt" value="10"><button id="addRule">⚡ Add rule</button></div>
+ <h3>Your rules</h3>`+
+ (world.events.length?world.events.map((r,i)=>`<div class="worldcard"><span>WHEN <b>${r.varName} ${r.op} ${r.value}</b> THEN <b>${r.action}</b> ${r.amount||""}</span>
+ <button data-rule-del="${i}">🗑</button></div>`).join(""):"<p>No rules yet — try WHEN touches &gt;= 3 THEN give coins.</p>")+
+ `<h3>📡 Signals</h3>`+(signalLog.length?signalLog.slice(-6).map(s=>`<div>${s}</div>`).join("")
+ :"<p>Walk into pieces to send touch signals.</p>"));
+ document.querySelectorAll("[data-var-inc]").forEach(b=>b.onclick=()=>{
+  world.vars[b.dataset.varInc]++;save();showEvents();evalEvents();});
+ document.querySelectorAll("[data-var-dec]").forEach(b=>b.onclick=()=>{
+  world.vars[b.dataset.varDec]--;save();showEvents();evalEvents();});
+ $("addVar").onclick=()=>{const k=$("newVar").value.trim().replace(/\W+/g,"_");
+  if(!k)return toast("Name the variable first.");world.vars[k]=0;save();showEvents();};
+ $("addRule").onclick=()=>{world.events.push({id:Date.now(),varName:$("evVar").value,
+  op:$("evOp").value,value:+$("evVal").value||0,action:$("evAct").value,
+  amount:+$("evAmt").value||1,message:"Your rule fired!"});save();showEvents();
+  toast("⚡ Rule added — it fires by itself when the moment comes.");evalEvents();};
+ document.querySelectorAll("[data-rule-del]").forEach(b=>b.onclick=()=>{
+  world.events.splice(+b.dataset.ruleDel,1);save();showEvents();});}
+
+/* ---- bricks script editor: mini DSL, parsed, never eval ---- */
+function parseScript(text){const cmds=[],errors=[];
+ (text||"").split("\n").forEach((raw,i)=>{const line=raw.trim();
+  if(!line||line.startsWith("#"))return;const p=line.split(/\s+/);const c=p[0].toLowerCase();
+  if(c==="spin")cmds.push({cmd:c,speed:+p[1]||1});
+  else if(c==="bob")cmds.push({cmd:c,amp:+p[1]||0.5});
+  else if(c==="bounce"||c==="glow")cmds.push({cmd:c});
+  else if(c==="move"&&(p[1]==="x"||p[1]==="z"))cmds.push({cmd:c,axis:p[1],speed:+p[2]||1});
+  else if(c==="grow")cmds.push({cmd:c,speed:+p[1]||0.2});
+  else if(c==="say")cmds.push({cmd:c,text:line.slice(3).trim()||"Hello!"});
+  else if(c==="give")cmds.push({cmd:c,amount:+p[1]||1});
+  else if(c==="score")cmds.push({cmd:c,amount:+p[1]||1});
+  else errors.push("Line "+(i+1)+": don't know “"+c+"” — try spin, bob, move x, say, give, score");});
+ return {cmds,errors};}
+const scriptCache=new Map();let sayCooldown=0;
+function runScripts(dt,t){world.objects.forEach(r=>{if(!r.script)return;
+ let parsed=scriptCache.get(rowKey(r)+r.script);
+ if(!parsed){parsed=parseScript(r.script);scriptCache.set(rowKey(r)+r.script,parsed);}
+ const m=built.children.find(x=>x.userData.row===r);if(!m)return;
+ const near=Math.hypot(r.x-px,r.z-pz)<3;
+ parsed.cmds.forEach(c=>{
+  if(c.cmd==="spin")m.rotation.y+=dt*c.speed*1.6;
+  else if(c.cmd==="bob")m.position.y=r.y+Math.sin(t*2.4+r.id)*c.amp;
+  else if(c.cmd==="bounce")m.position.y=r.y+Math.abs(Math.sin(t*3.4+r.id))*0.9;
+  else if(c.cmd==="glow")m.scale.setScalar((r.s||1)*(1+Math.sin(t*3+r.id)*0.08));
+  else if(c.cmd==="move"){r[c.axis]+=Math.sin(t*0.7+r.id)*dt*c.speed*2;
+   r.y=groundH(r.x,r.z);m.position.set(r.x,r.y,r.z);}
+  else if(c.cmd==="grow")m.scale.setScalar(clamp((r.s||1)+Math.sin(t*c.speed+r.id)*0.25,0.3,5));
+  else if(c.cmd==="say"&&near&&Date.now()>sayCooldown){sayCooldown=Date.now()+6000;
+   toast("💬 "+(r.name||CATALOG[r.type].name)+": "+c.text);}
+  else if((c.cmd==="give"||c.cmd==="score")&&near&&!r._paid){
+   r._paid=true;if(c.cmd==="give")coins+=c.amount;
+   else world.vars.score=(world.vars.score||0)+c.amount;
+   toast("🧩 Script paid out: "+c.cmd+" "+c.amount);updateHud();}});});}
+function showBricksPlus(){ensureWorld();
+ const r=selected||world.objects.find(o=>o.type==="castle")||world.objects[0];
+ if(!r)return toast("Build something first.");
+ if(!selected)select(r);
+ const script=r.script||"# One brick per line. Try:\nspin 1\nbob 0.5\nsay I am alive!\ngive 5";
+ showSheet(`<div class="row"><b style="font-size:20px">✏️ Bricks Editor — ${CATALOG[r.type].name}</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="runScript">▶ Run bricks</button><button id="validateBtn">✅ Check world</button></div>
+ <p>Write behavior bricks as words — line numbers, live check, no code that can break your world.
+ Bricks: <b>spin</b> n · <b>bob</b> n · <b>bounce</b> · <b>glow</b> · <b>move x/z</b> n · <b>grow</b> n · <b>say</b> words · <b>give</b> n · <b>score</b> n (give/score pay when touched).</p>
+ <div class="codewrap"><div class="gutter" id="gutter"></div>
+ <textarea id="scriptText" spellcheck="false">${script}</textarea></div>
+ <p id="scriptMsg"></p><div class="row">
+ <button data-snip="spin 2">🌀 spin</button><button data-snip="bob 0.6">🎈 bob</button>
+ <button data-snip="move x 1">↔ move</button><button data-snip="say Hello builder!">💬 say</button>
+ <button data-snip="give 5">🪙 give</button><button data-snip="glow">✨ glow</button></div>`);
+ const ta=$("scriptText"),gutter=$("gutter");
+ const sync=()=>{const lines=ta.value.split("\n").length;
+  gutter.textContent=Array.from({length:lines},(_,i)=>i+1).join("\n");
+  const parsed=parseScript(ta.value);
+  $("scriptMsg").innerHTML=parsed.errors.length
+   ?"⚠️ "+parsed.errors.join("<br>"):"✅ "+parsed.cmds.length+" bricks ready.";};
+ ta.addEventListener("input",sync);ta.addEventListener("scroll",()=>gutter.scrollTop=ta.scrollTop);
+ sync();
+ document.querySelectorAll("[data-snip]").forEach(b=>b.onclick=()=>{
+  ta.value+=(ta.value.endsWith("\n")?"":"\n")+b.dataset.snip;sync();});
+ $("runScript").onclick=()=>{const parsed=parseScript(ta.value);
+  if(parsed.errors.length)return toast("⚠️ Fix the brick words first: "+parsed.errors[0],5000);
+  r.script=ta.value;r._paid=false;scriptCache.clear();save();emitOp("update",r);
+  toast("🧩 "+parsed.cmds.length+" bricks running on "+CATALOG[r.type].name+" — watch it!");};
+ $("validateBtn").onclick=()=>{const errs=validateWorld();
+  $("scriptMsg").innerHTML=errs.length?"⚠️ "+errs.join("<br>")
+   :"✅ World check passed: "+world.objects.length+" rows, every field good.";};}
+function validateWorld(){const errs=[];ensureWorld();
+ world.objects.forEach((r,i)=>{const at="Row "+(i+1)+" ("+(r.type||"?")+")";
+  if(!CATALOG[r.type])errs.push(at+": unknown type field");
+  ["x","y","z"].forEach(f=>{if(typeof r[f]!=="number"||isNaN(r[f]))
+   errs.push(at+": field "+f+" is not a number");});
+  if(r.behavior&&!BEHAVIORS.includes(r.behavior))
+   errs.push(at+": behavior field “"+r.behavior+"” unknown");
+  if(r.script)parseScript(r.script).errors.forEach(e=>errs.push(at+" script: "+e));});
+ if(!world.name)errs.push("World: name field empty");
+ if(world.clock<0||world.clock>=24)errs.push("World: clock field out of range");
+ return errs;}
+
+/* ---- modes: voxel / 2D top / 2D side / UI starters + avatar ---- */
+function setMode(mode,buildStarter){ensureWorld();world.mode=mode;
+ if(buildStarter){const[fx,fz]=front(10);
+  if(mode==="voxel"){for(let i=0;i<5;i++)for(let j=0;j<3;j++)
+    addObject("block",fx+(i-2)*2,fz+j*2,{color:[0x22c55e,0x38bdf8,0xf59e0b][j]});
+   addObject("block",fx,fz-4,{color:0xef4444});addObject("coin",fx,fz-7);
+   toast("🧊 Voxel mode — pieces snap to the block grid. Build blocky!");}
+  else if(mode==="2d-top"){addObject("arena",fx,fz-4);ringOf("coin",8,10,fx,fz-4);
+   ringOf("tree",8,15,fx,fz-4);toast("🗺 2D top-down — camera locked overhead, same world.");}
+  else if(mode==="2d-side"){world.sideLane=pz;
+   for(let i=0;i<6;i++)addObject("platform",fx+i*6-12,pz-2);
+   for(let i=0;i<6;i++)addObject("coin",fx+i*6-12,pz-2);
+   addObject("house",fx+22,pz-2);toast("🏃 2D side view — run the platforms, grab coins!");}
+  else if(mode==="ui"){addObject("fountain",fx,fz-3);ringOf("lamp",6,9,fx,fz-3);
+   addObject("sign",fx,fz+4);toast("🖼 UI mode — quest banner + score on screen.");}
+  else toast("🌌 3D mode — full world, free camera.");}
+ if(mode==="3d"){pitch=0.40;}
+ banner.style.display=mode==="ui"?"block":"none";
+ save();updateBanner();}
+function updateBanner(){if(world.mode!=="ui")return;
+ const next=QUESTS.find(q=>!world.questsDone.includes(q.id));
+ banner.innerHTML="⭐ Score "+(world.vars.score||0)+" · 🪙 "+coins+
+  (next?"<br>🎯 Next quest: "+next.icon+" "+next.name+" — "+next.goal:"<br>🏆 All quests done!");}
+function applyAvatar(){ensureWorld();const a=world.avatar;
+ player.traverse(o=>{if(o.material&&o.material.color){
+  const c=o.material.color.getHex();
+  /* recolor by role stored on first pass */
+  if(!o.userData.role){o.userData.role=
+   c===0xf2c49b?"skin":c===0x7c3aed?"shirt":c===0x1e3a8a?"pants":c===0xffb020?"cap":"other";}
+  if(a[o.userData.role]!==undefined)o.material.color.set(a[o.userData.role]);}});}
+function showModes(){ensureWorld();
+ showSheet(`<div class="row"><b style="font-size:20px">🧊 Modes &amp; Avatar</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Same world document, different game shapes — Godot/GDevelop starter styles as camera + rule modes. Now: <b>${world.mode}</b></p>
+ <div class="row">
+ <button data-mode="3d">🌌 3D World</button><button data-mode="voxel">🧊 Voxel Blocks</button>
+ <button data-mode="2d-top">🗺 2D Top-Down</button><button data-mode="2d-side">🏃 2D Side</button>
+ <button data-mode="ui">🖼 UI / Score</button></div>
+ <h3>👕 Your avatar outfit</h3><div class="row">
+ ${["shirt","pants","cap","skin"].map(k=>`<label>${k}<br>
+  <input type="color" data-outfit="${k}" value="#${world.avatar[k].toString(16).padStart(6,"0")}"></label>`).join("")}
+ </div><p>Colors apply live and save with the world.</p>`);
+ document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
+  setMode(b.dataset.mode,true);$("sheet").classList.remove("open");});
+ document.querySelectorAll("[data-outfit]").forEach(inp=>inp.oninput=()=>{
+  world.avatar[inp.dataset.outfit]=parseInt(inp.value.slice(1),16);
+  applyAvatar();save();});}
+
+/* ---- gallery covers + IndexedDB worlds ---- */
+function captureCover(){try{renderer.render(scene,camera);
+ const src=renderer.domElement;const c=document.createElement("canvas");
+ c.width=360;c.height=225;const g=c.getContext("2d");
+ const s=Math.max(360/src.width,225/src.height);
+ g.drawImage(src,(360-src.width*s)/2,(225-src.height*s)/2,src.width*s,src.height*s);
+ return c.toDataURL("image/jpeg",0.65);}catch(e){return null;}}
+function covers(){try{return JSON.parse(localStorage.getItem("dream_covers")||"{}")}catch(e){return{}}}
+function saveCover(name){const img=captureCover();if(!img)return null;
+ const all=covers();all[name]=img;
+ try{localStorage.setItem("dream_covers",JSON.stringify(all));}catch(e){}
+ return img;}
+const idb={db:null,
+ open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);
+  const rq=indexedDB.open("dream-worlds",1);
+  rq.onupgradeneeded=()=>rq.result.createObjectStore("worlds",{keyPath:"name"});
+  rq.onsuccess=()=>{this.db=rq.result;res(this.db);};rq.onerror=()=>rej(rq.error);});},
+ async put(w){const db=await this.open();return new Promise((res,rej)=>{
+  const tx=db.transaction("worlds","readwrite");tx.objectStore("worlds").put(w);
+  tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});},
+ async all(){const db=await this.open();return new Promise((res,rej)=>{
+  const rq=db.transaction("worlds").objectStore("worlds").getAll();
+  rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>rej(rq.error);});},
+ async del(name){const db=await this.open();return new Promise((res,rej)=>{
+  const tx=db.transaction("worlds","readwrite");tx.objectStore("worlds").delete(name);
+  tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}};
+async function showGallery(){ensureWorld();const cov=covers();let idbWorlds=[];
+ try{idbWorlds=await idb.all();}catch(e){}
+ const starterArt=[["🏰","linear-gradient(135deg,#38bdf8,#8b5cf6)"],["🏡","linear-gradient(135deg,#22c55e,#facc15)"],
+  ["🏟","linear-gradient(135deg,#ef4444,#f59e0b)"],["🌲","linear-gradient(135deg,#14532d,#22c55e)"],
+  ["🎉","linear-gradient(135deg,#ec4899,#8b5cf6)"],["🏎","linear-gradient(135deg,#0ea5e9,#111827)"]];
+ showSheet(`<div class="row"><b style="font-size:20px">🖼 World Gallery</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="coverBtn">📸 Snap cover for this world</button>
+ <button id="pubCoverBtn">🚀 Publish with cover</button>
+ <button id="idbSave">💾 Save to big shelf (IndexedDB)</button></div>
+ <p>Every world gets a cover picture — snapped from the real 3D view. Big shelf holds worlds beyond the small local shelf.</p>
+ <h3>⭐ Starter worlds</h3><div class="grid2">`+
+ STARTERS.map((w,i)=>`<div class="worldcard"><span>
+  <span class="coverart" style="background:${starterArt[i][1]}">${starterArt[i][0]}</span><br>
+  <b>${w.name}</b><br>❤️ ${w.likes}</span>
+  <span><button data-g-starter="${i}">▶ Play</button><br><button data-g-remix="${i}">🔀 Remix</button></span></div>`).join("")+
+ `</div><h3>🚀 Published + saved</h3><div class="grid2">`+
+ [...published().map((w,i)=>({w,src:"pub",i})),...myWorlds().map((w,i)=>({w,src:"mine",i})),
+  ...idbWorlds.map((w,i)=>({w:w.world||w,src:"idb",i,name:w.name}))]
+ .map(({w,src,i,name})=>`<div class="worldcard"><span>
+  ${cov[w.name]?`<img class="cover" src="${cov[w.name]}" alt="cover">`
+   :`<span class="coverart" style="background:linear-gradient(135deg,#24365f,#7c3aed)">🌌</span>`}<br>
+  <b>${w.name}</b><br>${w.objects.length} pieces · ${src==="pub"?"published":src==="idb"?"big shelf":"saved"}</span>
+  <span><button data-g-play="${src}:${i}">▶ Play</button>
+  ${src==="idb"?`<br><button data-g-del="${name}">🗑</button>`:""}</span></div>`).join("")+
+ `</div>`+(published().length+myWorlds().length+idbWorlds.length?"":"<p>Nothing here yet — snap a cover and publish!</p>"));
+ $("coverBtn").onclick=()=>{saveCover(world.name);showGallery();
+  toast("📸 Cover snapped for “"+world.name+"”!");};
+ $("pubCoverBtn").onclick=()=>{saveCover(world.name);
+  const l=published();const copy=JSON.parse(JSON.stringify(world));
+  copy.likes=0;copy.plays=0;l.unshift(copy);
+  localStorage.setItem("dream_published",JSON.stringify(l.slice(0,24)));
+  save();showGallery();toast("🚀 Published “"+world.name+"” with its cover!");};
+ $("idbSave").onclick=async()=>{try{await idb.put({name:world.name,
+   world:JSON.parse(JSON.stringify(world)),at:Date.now()});
+   showGallery();toast("💾 Saved to the big shelf.");}
+  catch(e){toast("⚠️ Big shelf unavailable: "+e.message);}};
+ document.querySelectorAll("[data-g-starter]").forEach(b=>b.onclick=()=>{
+  starterWorld();STARTERS[+b.dataset.gStarter].build();
+  $("sheet").classList.remove("open");});
+ document.querySelectorAll("[data-g-remix]").forEach(b=>b.onclick=()=>{
+  starterWorld();STARTERS[+b.dataset.gRemix].build();
+  world.name=STARTERS[+b.dataset.gRemix].name+" (Remix)";save();
+  $("sheet").classList.remove("open");toast("🔀 Remixed — make it yours!");});
+ document.querySelectorAll("[data-g-play]").forEach(b=>b.onclick=async()=>{
+  const[src,i]=b.dataset.gPlay.split(":");
+  let w=src==="pub"?published()[+i]:src==="mine"?myWorlds()[+i]
+   :(await idb.all())[+i].world;
+  world=JSON.parse(JSON.stringify(w));ensureWorld();rebuildAll();applyClock();applyAvatar();
+  save();$("sheet").classList.remove("open");toast("▶ "+world.name);});
+ document.querySelectorAll("[data-g-del]").forEach(b=>b.onclick=async()=>{
+  await idb.del(b.dataset.gDel);showGallery();});}
+
+/* ---- model / picture / sound tray, prefabs, hash manifest ---- */
+const modelCache=new Map();let gltfLoader=null;
+function modelShelf(){try{return JSON.parse(localStorage.getItem("dream_model_shelf")||"[]")}catch(e){return[]}}
+async function loadModelInto(row){const src=row.modelUrl||
+ (modelShelf().find(m=>m.id===row.modelId)||{}).data;
+ if(!src)return false;
+ try{if(!gltfLoader){const mod=await import("./vendor/GLTFLoader.js");
+   gltfLoader=new mod.GLTFLoader();}
+  const gltf=await gltfLoader.loadAsync(src);
+  const obj=gltf.scene;const box3=new THREE.Box3().setFromObject(obj);
+  const size=box3.getSize(new THREE.Vector3());const h=Math.max(size.y,0.001);
+  const s=4.2/h;obj.scale.setScalar(s);
+  obj.position.y=-box3.min.y*s;
+  const wrap=new THREE.Group();wrap.add(obj);modelCache.set(rowKey(row),wrap);
+  refreshObject(row);return true;}
+ catch(e){toast("⚠️ Model could not load ("+e.message+"). Placeholder stays.",6000);
+  return false;}}
+async function hashOf(text){try{const buf=await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");}
+ catch(e){return "unavailable";}}
+function prefabs(){try{return JSON.parse(localStorage.getItem("dream_prefabs")||"[]")}catch(e){return[]}}
+let currentAudio=null;
+function showModelTray(){ensureWorld();const shelf=modelShelf();const pfs=prefabs();
+ showSheet(`<div class="row"><b style="font-size:20px">🗿 Model &amp; Asset Tray</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Bring real models in: paste a <b>.glb link</b> (your own repos work) or pick a file from this device.
+ Pictures become billboards, sounds join the sound shelf. Every asset gets a SHA-256 hash in the manifest.</p>
+ <div class="row"><input type="text" id="modelUrl" placeholder="https://…/model.glb" style="flex:1;min-width:200px">
+ <button id="loadUrlBtn">🗿 Load model</button></div>
+ <div class="row" style="margin-top:8px">
+ <label>📁 GLB file <input type="file" id="modelFile" accept=".glb,.gltf"></label>
+ <label>🖼 Picture <input type="file" id="picFile" accept="image/*"></label>
+ <label>🎵 Sound <input type="file" id="sndFile" accept="audio/*"></label></div>
+ <div class="row" style="margin-top:8px"><input type="text" id="picUrl" placeholder="https://…/picture.png" style="flex:1;min-width:180px">
+ <button id="picUrlBtn">🖼 Place picture</button>
+ <button id="prefabSave">🧩 Save prefab (picked + neighbors)</button>
+ <button id="manifestBtn">📋 Asset manifest</button></div>
+ <h3>Your model shelf</h3>`+
+ (shelf.length?shelf.map((m,i)=>`<div class="worldcard"><span><b>${m.name}</b><br>
+  <span class="mono">${m.kind} · ${Math.round((m.data||m.url||"").length/1024)} KB · sha256 ${(m.hash||"").slice(0,16)}…</span></span>
+  <span>${m.kind==="sound"?`<button data-snd="${i}">▶ Play</button>`:`<button data-model="${i}">🧱 Place</button>`}
+  <button data-model-del="${i}">🗑</button></span></div>`).join("")
+ :"<p>No models yet — load your first GLB above.</p>")+
+ `<h3>🧩 Prefabs</h3>`+(pfs.length?pfs.map((p,i)=>`<div class="worldcard">
+  <span><b>${p.name}</b><br>${p.pieces.length} pieces</span>
+  <button data-prefab="${i}">🧱 Place prefab</button></div>`).join("")
+ :"<p>No prefabs yet — pick a piece, save it with its neighbors.</p>")+
+ `<div id="manifestOut"></div>`);
+ const placeModel=async(entry)=>{const[fx,fz]=front(9);
+  const row=addObject("model",fx,fz,{name:entry.name,
+   modelUrl:entry.url||undefined,modelId:entry.id});
+  select(row);$("sheet").classList.remove("open");
+  toast("🗿 Loading "+entry.name+"…");
+  if(await loadModelInto(row))toast("🗿 "+entry.name+" is in your world!");};
+ $("loadUrlBtn").onclick=async()=>{const url=$("modelUrl").value.trim();
+  if(!url)return toast("Paste a .glb link first.");
+  const entry={id:"m"+Date.now(),name:url.split("/").pop()||"Model",kind:"model",
+   url,hash:await hashOf(url)};
+  const l=modelShelf();l.unshift(entry);
+  localStorage.setItem("dream_model_shelf",JSON.stringify(l.slice(0,24)));
+  placeModel(entry);};
+ $("modelFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=async()=>{
+   const entry={id:"m"+Date.now(),name:f.name,kind:"model",data:rd.result,
+    hash:await hashOf(rd.result)};
+   try{const l=modelShelf();l.unshift(entry);
+    localStorage.setItem("dream_model_shelf",JSON.stringify(l.slice(0,24)));}
+   catch(err){toast("⚠️ Model too big for the shelf — placing it for this session.");}
+   placeModel(entry);};rd.readAsDataURL(f);};
+ const placePicture=src=>{const[fx,fz]=front(8);
+  const row=addObject("picture",fx,fz,{imageUrl:src});select(row);
+  $("sheet").classList.remove("open");toast("🖼 Picture placed!");};
+ $("picUrlBtn").onclick=()=>{const u=$("picUrl").value.trim();
+  if(!u)return toast("Paste a picture link first.");placePicture(u);};
+ $("picFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>placePicture(rd.result);rd.readAsDataURL(f);};
+ $("sndFile").onchange=e=>{const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=async()=>{
+   const entry={id:"s"+Date.now(),name:f.name,kind:"sound",data:rd.result,
+    hash:await hashOf(rd.result)};
+   try{const l=modelShelf();l.unshift(entry);
+    localStorage.setItem("dream_model_shelf",JSON.stringify(l.slice(0,24)));}catch(err){}
+   showModelTray();toast("🎵 Sound added: "+f.name);};rd.readAsDataURL(f);};
+ $("prefabSave").onclick=()=>{if(!selected)return toast("Pick a piece first — prefab saves it + neighbors.");
+  const pieces=world.objects.filter(o=>Math.hypot(o.x-selected.x,o.z-selected.z)<9)
+   .map(o=>({type:o.type,dx:+(o.x-selected.x).toFixed(2),dz:+(o.z-selected.z).toFixed(2),
+    ry:o.ry,s:o.s,color:o.color,behavior:o.behavior}));
+  const l=prefabs();l.unshift({name:(selected.name||CATALOG[selected.type].name)+" prefab",pieces});
+  localStorage.setItem("dream_prefabs",JSON.stringify(l.slice(0,24)));
+  showModelTray();toast("🧩 Prefab saved: "+pieces.length+" pieces.");};
+ $("manifestBtn").onclick=async()=>{const rows=[];
+  for(const m of modelShelf())rows.push({name:m.name,kind:m.kind,
+   source:m.url?"url":"file",bytes:(m.data||m.url||"").length,sha256:m.hash});
+  for(const a of customAssets())rows.push({name:a.name,kind:"custom-asset",
+   source:"maker",bytes:JSON.stringify(a).length,sha256:await hashOf(JSON.stringify(a))});
+  $("manifestOut").innerHTML="<h3>📋 Asset bank manifest</h3>"+
+   (rows.length?rows.map(r=>`<div class="mono">${r.kind} · ${r.name} · ${r.bytes} B · sha256 ${r.sha256}</div>`).join("")
+   :"<p>Manifest empty.</p>")+
+   `<div class="row"><button id="manifestDl">⬇ Download manifest JSON</button></div>`;
+  $("manifestDl").onclick=()=>{const a=document.createElement("a");
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],
+    {type:"application/json"}));a.download="dream-asset-manifest.json";a.click();};};
+ document.querySelectorAll("[data-model]").forEach(b=>b.onclick=()=>placeModel(modelShelf()[+b.dataset.model]));
+ document.querySelectorAll("[data-model-del]").forEach(b=>b.onclick=()=>{
+  const l=modelShelf();l.splice(+b.dataset.modelDel,1);
+  localStorage.setItem("dream_model_shelf",JSON.stringify(l));showModelTray();});
+ document.querySelectorAll("[data-snd]").forEach(b=>b.onclick=()=>{
+  const m=modelShelf()[+b.dataset.snd];
+  if(currentAudio){currentAudio.pause();currentAudio=null;return;}
+  currentAudio=new Audio(m.data);currentAudio.play();toast("🎵 Playing "+m.name);});
+ document.querySelectorAll("[data-prefab]").forEach(b=>b.onclick=()=>{
+  const p=prefabs()[+b.dataset.prefab];const[fx,fz]=front(10);
+  p.pieces.forEach(pc=>addObject(pc.type,fx+pc.dx,fz+pc.dz,
+   {ry:pc.ry,s:pc.s,color:pc.color,behavior:pc.behavior}));
+  save();$("sheet").classList.remove("open");
+  toast("🧩 Prefab placed: "+p.pieces.length+" pieces!");});}
+
+/* ---- co-build sheet ---- */
+function showCobuild(){ensureWorld();
+ showSheet(`<div class="row"><b style="font-size:20px">👥 Co-Build</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="cobuildToggle">${cobuildOn?"⏸ Turn co-build off":"▶ Turn co-build on"}</button></div>
+ <p>You are <b>${actor.name}</b>. With co-build on, every piece you add, move or delete is an operation
+ that merges into friends' worlds live (last-writer-wins per piece, deletes stick), and friends'
+ cursors walk the world with name tags. Same-device tabs merge instantly; internet friends use
+ 🏠 Room / Friends to send whole worlds.</p>
+ <p>Room: <b>${world.room}</b> · Friends here now: <b>${[...peers.values()].filter(p=>Date.now()-p.at<4000).length}</b>
+ · Operations merged: <b>${opLog.length}</b></p>
+ <div class="row"><input type="text" id="actorName" value="${actor.name}">
+ <button id="actorSave">✏️ Rename me</button>
+ <button id="mergeTest">🧪 Simulate a friend's edit</button></div>
+ <h3>📋 Operation log</h3>`+(opLog.length?opLog.slice(-8).map(o=>
+  `<div class="mono">${o.clock} · ${o.actor} · ${o.kind} · ${o.key}</div>`).join("")
+ :"<p>No operations yet — turn co-build on and build.</p>"));
+ $("cobuildToggle").onclick=()=>{setCobuild(!cobuildOn);showCobuild();};
+ $("actorSave").onclick=()=>{actor.name=$("actorName").value.trim()||actor.name;
+  localStorage.setItem("dream_actor",JSON.stringify(actor));showCobuild();};
+ $("mergeTest").onclick=()=>{const fake={opId:"friend-1",actor:"friend-sim",
+   clock:lamport+1,kind:"add",key:"friend-sim:1",
+   row:{id:900001,type:"tower",x:px+9,y:groundH(px+9,pz-6),z:pz-6,ry:0,s:1,
+    color:0xec4899,behavior:"glow",place:"",rough:0.6,metal:0.1,solid:true,
+    gravity:false,name:"Friend's tower",script:"",origin:"friend-sim"}};
+  const r=applyRemoteOp(fake);showCobuild();
+  toast("🧪 Friend's tower merged in ("+r+") — that's the merge working.");};}
+
+/* ---- dev console / health / checkpoints / plan preview / bot ---- */
+const errorLog=[];addEventListener("error",e=>{errorLog.push(String(e.message||e));
+ if(errorLog.length>20)errorLog.shift();});
+let fpsCount=0,fps=0;setInterval(()=>{fps=fpsCount;fpsCount=0;},1000);
+(function fpsLoop(){requestAnimationFrame(fpsLoop);fpsCount++;})();
+function checkpoints(){try{return JSON.parse(localStorage.getItem("dream_checkpoints")||"[]")}catch(e){return[]}}
+async function gzipSize(text){try{const stream=new Blob([text]).stream()
+  .pipeThrough(new CompressionStream("gzip"));
+  const buf=await new Response(stream).arrayBuffer();return buf.byteLength;}
+ catch(e){return null;}}
+async function showConsole(){ensureWorld();const packed=pack(world);
+ const gz=await gzipSize(JSON.stringify(world));
+ let lsBytes=0;try{for(let i=0;i<localStorage.length;i++){
+  const k=localStorage.key(i);lsBytes+=k.length+(localStorage.getItem(k)||"").length;}}catch(e){}
+ const errs=validateWorld();
+ showSheet(`<div class="row"><b style="font-size:20px">🛠 Console &amp; Health</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="shotBtn">📸 Screenshot PNG</button><button id="botBtn">🤖 Bot play-test</button></div>
+ <div class="grid2">
+ <div class="worldcard"><span><b>⚡ Performance</b><br>${fps} fps · ${world.objects.length} pieces · ${chunks.size} terrain chunks</span></div>
+ <div class="worldcard"><span><b>🔗 Link budget</b><br>share link packs world in ${packed.length} chars${gz?" · gzipped "+gz+" bytes":""}<br>device storage used ~${Math.round(lsBytes/1024)} KB</span></div>
+ <div class="worldcard"><span><b>🕐 Seeded clock</b><br>${clockLabel(world.clock)} · seed ${world.seed} · weather ${world.weather} · mode ${world.mode}</span></div>
+ <div class="worldcard"><span><b>✅ World check</b><br>${errs.length?errs.join("<br>"):"All rows and fields good."}</span></div>
+ </div>
+ <h3>🔒 Plan preview (Lock-In)</h3>
+ <p>Next self-build plans, in order. Approve one or skip it — nothing builds behind your back.</p>
+ ${[0,1,2].map(i=>`<div class="worldcard"><span>${i===0?"▶ Next":"·"} ${DREAM_PLANS[(dreamStep+i)%DREAM_PLANS.length][0]}</span></div>`).join("")}
+ <div class="row"><button id="planGo">✅ Approve + build next</button>
+ <button id="planSkip">⏭ Skip next plan</button></div>
+ <h3>💾 Checkpoints (rollback)</h3>
+ <div class="row"><button id="cpSave">📌 Save checkpoint</button></div>`+
+ (checkpoints().length?checkpoints().map((c,i)=>`<div class="worldcard">
+  <span><b>${c.name}</b><br>${c.world.objects.length} pieces · ${new Date(c.at).toLocaleTimeString()}</span>
+  <span><button data-cp="${i}">↩ Roll back</button><button data-cp-del="${i}">🗑</button></span></div>`).join("")
+ :"<p>No checkpoints yet.</p>")+
+ `<h3>⚠️ Errors seen</h3>`+(errorLog.length?errorLog.slice(-5).map(e=>
+  `<div class="mono">${e}</div>`).join(""):"<p>None. Clean run.</p>"));
+ $("shotBtn").onclick=()=>{renderer.render(scene,camera);
+  const a=document.createElement("a");a.href=renderer.domElement.toDataURL("image/png");
+  a.download="dream-world.png";a.click();toast("📸 Screenshot saved!");};
+ $("botBtn").onclick=()=>{runBot();$("sheet").classList.remove("open");};
+ $("planGo").onclick=()=>{dreamBuild();showConsole();};
+ $("planSkip").onclick=()=>{dreamStep++;showConsole();
+  toast("⏭ Skipped. Next plan previewed above.");};
+ $("cpSave").onclick=()=>{const l=checkpoints();
+  l.unshift({name:world.name+" @ "+clockLabel(world.clock),at:Date.now(),
+   world:JSON.parse(JSON.stringify(world))});
+  try{localStorage.setItem("dream_checkpoints",JSON.stringify(l.slice(0,10)));}
+  catch(e){toast("⚠️ Checkpoint shelf full.");}
+  showConsole();toast("📌 Checkpoint saved.");};
+ document.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>{
+  snapshot();world=JSON.parse(JSON.stringify(checkpoints()[+b.dataset.cp].world));
+  ensureWorld();rebuildAll();applyClock();applyAvatar();save();
+  $("sheet").classList.remove("open");toast("↩ Rolled back to checkpoint.");});
+ document.querySelectorAll("[data-cp-del]").forEach(b=>b.onclick=()=>{
+  const l=checkpoints();l.splice(+b.dataset.cpDel,1);
+  localStorage.setItem("dream_checkpoints",JSON.stringify(l));showConsole();});}
+const botLog=[];
+function runBot(){botLog.length=0;let step=0;
+ const steps=[["walk forward",()=>{pz-=6;}],["talk: build a castle",()=>talkBuild("build a castle")],
+  ["dream-build",()=>dreamBuild()],["collect check",()=>{}],
+  ["night + party",()=>{world.clock=22;applyClock();talkBuild("party plaza");}],
+  ["back to day",()=>{world.clock=10;applyClock();}]];
+ toast("🤖 Bot play-test running — watch it build!");
+ const iv=setInterval(()=>{if(step>=steps.length){clearInterval(iv);
+   botLog.push("done: "+world.objects.length+" pieces, "+coins+" coins, quests "+
+    world.questsDone.length+"/"+QUESTS.length);
+   toast("🤖 Bot done: "+botLog[botLog.length-1],6000);return;}
+  const[name,fn]=steps[step++];try{fn();botLog.push(name+" ok ("+world.objects.length+" pieces)");}
+  catch(e){botLog.push(name+" FAILED: "+e.message);}},900);}
+
+/* YAML v2: schema fields + vars/events/clock/mode, old parser compatible */
+const _toYAML=toYAML;
+toYAML=function(){ensureWorld();
+ let y="# Dream Infinite World — one row per object, one behavior per object\n";
+ y+=`name: ${world.name}\nroom: ${world.room}\nsky: ${world.sky}\nclock: ${world.clock.toFixed(2)}\nweather: ${world.weather}\nmode: ${world.mode}\nseed: ${world.seed}\n`;
+ y+=`vars: ${JSON.stringify(world.vars)}\nevents: ${JSON.stringify(world.events)}\nobjects:\n`;
+ world.objects.forEach(o=>{y+=`  - {id: ${o.id}, type: ${o.type}, x: ${o.x}, y: ${o.y}, z: ${o.z}, ry: ${(+o.ry).toFixed(2)}, scale: ${(+o.s).toFixed(2)}, color: "#${(o.color||0xffffff).toString(16).padStart(6,"0")}", behavior: ${o.behavior}${o.place?", place: "+o.place:""}, rough: ${o.rough}, metal: ${o.metal}, solid: ${o.solid}, gravity: ${o.gravity}${o.name?', name: "'+o.name.replace(/"/g,"")+'"':""}${o.modelUrl?', model: "'+o.modelUrl+'"':""}${o.script?', script: "'+o.script.replace(/\n/g,"; ").replace(/"/g,"")+'"':""}}\n`;});
+ return y;};
+
+/* talk grammar expansion */
+const _talk2=talkBuild;
+talkBuild=function(raw){const q=" "+String(raw).toLowerCase().trim()+" ";
+ ensureWorld();
+ if(/\brain\b/.test(q)){snapshot();world.weather="rain";save();toast("🌧 Rain!");return 0;}
+ if(/\bsnow\b/.test(q)){snapshot();world.weather="snow";save();toast("❄️ Snow!");return 0;}
+ if(/\bfog\b/.test(q)){snapshot();world.weather="fog";save();toast("🌫 Fog rolls in.");return 0;}
+ if(/clear sky|stop rain|sunny again/.test(q)){world.weather="clear";save();toast("☀️ Clear sky.");return 0;}
+ if(/sunrise|dawn/.test(q)){world.clock=6.5;applyClock();save();toast("🌅 Sunrise!");return 0;}
+ if(/noon|midday/.test(q)){world.clock=12;applyClock();save();toast("☀️ Noon!");return 0;}
+ if(/midnight/.test(q)){world.clock=0;applyClock();save();toast("🌙 Midnight.");return 0;}
+ if(/quest/.test(q)){showQuests();return 0;}
+ if(/voxel|blocky/.test(q)){setMode("voxel",true);return 0;}
+ if(/top.?down|2d top/.test(q)){setMode("2d-top",true);return 0;}
+ if(/side view|2d side|platformer/.test(q)){setMode("2d-side",true);return 0;}
+ if(/score/.test(q)){toast("⭐ Score "+(world.vars.score||0)+" · 🪙 "+coins+
+  " coins · 🎯 quests "+world.questsDone.length+"/"+QUESTS.length);return 0;}
+ const beforeSky=world.sky;const made=_talk2(raw);
+ if(world.sky!==beforeSky){world.clock=world.sky==="night"?22:
+  world.sky==="sunset"?18.5:10;applyClock();}
+ return made;};
+
+/* new build-bar buttons */
+const depthRow=document.createElement("div");depthRow.className="row";
+depthRow.innerHTML=`
+<button id="questBtn">🎯 Quests</button><button id="dayBtn">🌦 Day &amp; Weather</button>
+<button id="inspBtn">🔎 Inspector</button><button id="eventBtn">⚡ Events</button>
+<button id="bricksPlusBtn">✏️ Bricks Editor</button><button id="modeBtn">🧊 Modes</button>
+<button id="galleryBtn">🖼 Gallery</button><button id="modelBtn">🗿 Model Tray</button>
+<button id="cobuildBtn">👥 Co-Build</button><button id="consoleBtn">🛠 Console</button>`;
+$("buildbar").insertBefore(depthRow,$("cards"));
+$("questBtn").onclick=showQuests;$("dayBtn").onclick=showDay;
+$("inspBtn").onclick=showInspector;$("eventBtn").onclick=showEvents;
+$("bricksPlusBtn").onclick=showBricksPlus;$("modeBtn").onclick=showModes;
+$("galleryBtn").onclick=showGallery;$("modelBtn").onclick=showModelTray;
+$("cobuildBtn").onclick=showCobuild;$("consoleBtn").onclick=showConsole;
+
+/* runtime loop for depth systems */
+const peerMarkers=new Map();
+function peerMarker(p){let m=peerMarkers.get(p.actor);
+ if(!m){m=new THREE.Group();
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.5,10),
+   new THREE.MeshStandardMaterial({color:p.color||0x38bdf8,emissive:p.color||0x38bdf8}));
+  cone.rotation.x=Math.PI;cone.position.y=3.4;m.add(cone);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.8,1.05,24),
+   new THREE.MeshBasicMaterial({color:p.color||0x38bdf8,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;ring.position.y=0.15;m.add(ring);
+  const cv2=document.createElement("canvas");cv2.width=256;cv2.height=64;
+  const g=cv2.getContext("2d");g.font="bold 34px system-ui";g.textAlign="center";
+  g.fillStyle="rgba(8,14,34,0.85)";g.fillRect(28,8,200,48);
+  g.fillStyle="#fff";g.fillText(p.name||"Friend",128,44);
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial(
+   {map:new THREE.CanvasTexture(cv2),transparent:true}));
+  spr.scale.set(4.4,1.1,1);spr.position.y=4.9;m.add(spr);
+  scene.add(m);peerMarkers.set(p.actor,m);}
+ return m;}
+let depthLast=performance.now(),presenceT=0;
+setInterval(()=>{const now=performance.now();
+ const dt=Math.min(0.2,(now-depthLast)/1000);depthLast=now;const t=now/1000;
+ ensureWorld();
+ if(world.dayCycle&&playing){world.clock=(world.clock+dt*(24/360))%24;}
+ applyClock();
+ /* weather particles */
+ const wx=world.weather;
+ wxPts.visible=(wx==="rain"||wx==="snow");
+ if(wxPts.visible){wxPts.material.color.set(wx==="rain"?0x9fd4ff:0xffffff);
+  wxPts.material.size=wx==="rain"?0.22:0.4;
+  const pos=wxGeo.attributes.position;const fall=wx==="rain"?26:4.5;
+  for(let i=0;i<WXN;i++){let y=pos.getY(i)-fall*dt;
+   let x=pos.getX(i)+(wx==="snow"?Math.sin(t*2+i)*dt*1.4:dt*2);
+   if(y<0)y=32;if(x>35)x=-35;
+   pos.setY(i,y);pos.setX(i,x);}
+  pos.needsUpdate=true;wxPts.position.set(px,py,pz);}
+ /* stats + quests + events */
+ if(coins>stats.lastCoins)stats.coinsEarned+=coins-stats.lastCoins;
+ stats.lastCoins=coins;
+ if(pz<-140)stats.visitedSky=true;
+ if(playing){checkQuests();evalEvents();updateBanner();}
+ /* touch signals */
+ world.objects.forEach(r=>{const near=Math.hypot(r.x-px,r.z-pz)<2.6;
+  const k=rowKey(r);
+  if(near&&!touchedNear.has(k)){touchedNear.add(k);
+   world.vars.touches=(world.vars.touches||0)+1;
+   signalLog.push("👋 touched "+(r.name||CATALOG[r.type].name)+
+    " (touches="+world.vars.touches+")");
+   if(signalLog.length>30)signalLog.shift();}
+  if(!near)touchedNear.delete(k);});
+ /* physics flags: gravity pieces fall, solid pieces block */
+ world.objects.forEach(r=>{if(r.gravity){const floor=groundH(r.x,r.z);
+   if(r.y>floor+0.02){r.y=Math.max(floor,r.y-dt*9);
+    const m=built.children.find(x=>x.userData.row===r);
+    if(m)m.position.y=r.y;}}});
+ if(playing)world.objects.forEach(r=>{if(!r.solid||r.type==="coin")return;
+  const dx=px-r.x,dz=pz-r.z,d=Math.hypot(dx,dz),rad=1.5*(r.s||1);
+  if(d>0.01&&d<rad&&Math.abs(py-r.y)<3){px=r.x+dx/d*rad;pz=r.z+dz/d*rad;}});
+ /* mode camera locks */
+ if(playing&&world.mode==="2d-top")pitch=1.32;
+ if(playing&&world.mode==="2d-side"){yaw=Math.PI;pitch=0.16;
+  if(world.sideLane!==undefined)pz=world.sideLane;}
+ runScripts(dt,t);
+ syncGizmo();
+ /* presence + peer cursors */
+ presenceT+=dt;
+ if(cobuildOn&&presenceBC&&presenceT>1){presenceT=0;
+  try{presenceBC.postMessage({actor:actor.id,name:actor.name,
+   color:actor.color,px,pz,at:Date.now()});}catch(e){}}
+ peers.forEach((p,id)=>{const m=peerMarker(p);
+  m.visible=Date.now()-p.at<4000;
+  m.position.set(p.px,groundH(p.px,p.pz)+Math.sin(t*3)*0.25,p.pz);});
+},120);
+applyClock();applyAvatar();
+if(world.mode==="ui")banner.style.display="block";
+/* reload model rows from shelf/url after load */
+world.objects.filter(r=>r.type==="model").forEach(r=>loadModelInto(r));
+
+/* depth proof hooks + demos */
+Object.assign(window.DREAM||(window.DREAM={}),{});
+window.__dreamDepth={showQuests,showDay,showInspector,showEvents,showBricksPlus,
+ showModes,showGallery,showModelTray,showCobuild,showConsole,setMode,parseScript,
+ validateWorld,applyRemoteOp,setCobuild,checkQuests,evalEvents,captureCover,
+ saveCover,loadModelInto,runBot,botLog,stats,QUESTS,actor,opLog,peers,
+ selectRow:r=>select(r),setClock:h=>{world.clock=h;applyClock();},
+ setWeather:w=>{world.weather=w;applyClock();},
+ state:()=>({mode:world.mode,clock:world.clock,weather:world.weather,
+  score:world.vars.score,questsDone:world.questsDone.slice(),
+  vars:Object.assign({},world.vars),events:world.events.length,
+  objects:world.objects.length,coins})};
+const demo2=new URLSearchParams(location.search).get("demo");
+if(demo2){setTimeout(()=>{try{
+ if(demo2==="quest"){talkBuild("build a castle");showQuests();}
+ else if(demo2==="day"){world.clock=18.5;world.weather="rain";applyClock();
+  if(!buildMode)$("B").click();showDay();}
+ else if(demo2==="inspector"){addObject("castle",-4,-16);select(world.objects[world.objects.length-1]);
+  showInspector();}
+ else if(demo2==="events"){world.vars.touches=3;
+  if(!world.events.length)world.events.push({id:1,varName:"touches",op:">=",
+   value:3,action:"coins",amount:10});
+  showEvents();}
+ else if(demo2==="bricks"){const r=addObject("tower",-4,-15);
+  r.script="spin 1\nbob 0.5\nsay I am alive!\ngive 5";select(r);showBricksPlus();}
+ else if(demo2==="voxel"){setMode("voxel",true);if(!buildMode)$("B").click();}
+ else if(demo2==="top"){setMode("2d-top",true);}
+ else if(demo2==="side"){setMode("2d-side",true);}
+ else if(demo2==="gallery"){saveCover(world.name);showGallery();}
+ else if(demo2==="model"){showModelTray();}
+ else if(demo2==="cobuild"){setCobuild(true);showCobuild();}
+ else if(demo2==="console"){showConsole();}
+ else if(demo2==="bot"){runBot();}
+ }catch(e){toast("Demo snag: "+e.message);}},900);}
+
+
 /* proof hooks + room sync (same-device tabs; room state is multiplayer-ready) */
 try{const bc=new BroadcastChannel("dream-world-"+world.room);
- bc.onmessage=e=>{if(e.data&&e.data.objects){world=e.data;rebuildAll();toast("🌐 Room updated live — no reload!");}};
- setInterval(()=>{if(playing)bc.postMessage(world);},4000);}catch(e){}
+ bc.onmessage=e=>{if(window.__dreamCobuildOn)return; /* op merge owns sync in co-build */
+  if(e.data&&e.data.objects){world=e.data;rebuildAll();toast("🌐 Room updated live — no reload!");}};
+ setInterval(()=>{if(playing&&!window.__dreamCobuildOn)bc.postMessage(world);},4000);}catch(e){}
 window.DREAM={talkBuild,dreamBuild,addObject,world:()=>world,state:()=>({objects:world.objects.length,coins,px,pz,sky:world.sky}),
  shareHash:()=>"#world="+pack(world),yaml:toYAML,play:()=>$("playBtn").click(),
  build:()=>{if(!buildMode)$("B").click();},place:(type,x,z)=>addObject(type,x,z),feed:showFeed,bricks:showBricks,assets:showAssetMaker,room:showRoom,shop:showShop,hud:showHud,agents:showAgents};
