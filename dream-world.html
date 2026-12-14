@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Infinite World — the world that builds itself</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#87ceeb;color:#fff}
+#c{position:fixed;inset:0;display:block;touch-action:none}
+.hud{position:fixed;z-index:5}
+#top{top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px;pointer-events:none}
+.pill{background:rgba(10,18,38,.72);border:2px solid rgba(255,255,255,.35);border-radius:999px;padding:7px 13px;font-weight:800;backdrop-filter:blur(6px);pointer-events:auto}
+#title{font-size:17px;letter-spacing:.3px}#coins{margin-left:auto}
+button{font:inherit;font-weight:800;border:2px solid rgba(255,255,255,.4);background:rgba(16,28,58,.85);color:#fff;border-radius:14px;padding:9px 13px;cursor:pointer}
+button:active{transform:scale(.96)}button.on{background:#ffb020;color:#231400;border-color:#fff}
+#joy{left:18px;bottom:22px;width:128px;height:128px;border-radius:50%;background:rgba(10,18,38,.45);border:2px solid rgba(255,255,255,.45);touch-action:none}
+#stick{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9fc7ff 55%,#3973d6);box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#btns{right:16px;bottom:18px;width:168px;height:168px}
+.abtn{position:absolute;width:64px;height:64px;border-radius:50%;font-size:22px;box-shadow:0 5px 16px rgba(0,0,0,.35)}
+#A{right:52px;bottom:0;background:#22c55e}#B{right:0;bottom:52px;background:#ef4444}#X{left:0;bottom:52px;background:#3b82f6}#Y{right:52px;top:0;background:#eab308;color:#231400}
+.abtn small{display:block;font-size:9px;font-weight:900}
+#buildbar{left:0;right:0;bottom:0;max-height:46vh;background:linear-gradient(180deg,rgba(8,14,34,.88),rgba(8,14,34,.97));border-top:3px solid #ffb020;padding:10px;display:none;z-index:8}
+#buildbar.open{display:block}
+#cards{display:flex;gap:9px;overflow-x:auto;padding:4px 2px 10px}
+.card{flex:0 0 86px;height:96px;border-radius:16px;background:linear-gradient(180deg,#24365f,#141f3d);border:2px solid rgba(255,255,255,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer}
+.card.sel{border-color:#ffb020;background:linear-gradient(180deg,#7a5410,#3d2c08)}
+.card svg{width:46px;height:42px}.card span{font-size:12px;font-weight:900}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#talkbar{top:58px;left:50%;transform:translateX(-50%);width:min(640px,94vw);display:none;z-index:9;background:rgba(8,14,34,.94);border:2px solid #ffb020;border-radius:18px;padding:10px}
+#talkbar.open{display:block}
+#talk{width:100%;font-size:18px;padding:12px;border-radius:12px;border:0;outline:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{padding:6px 10px;font-size:13px;border-radius:999px}
+#toast{top:116px;left:50%;transform:translateX(-50%);background:rgba(8,14,34,.9);border:2px solid #7dd3fc;border-radius:999px;padding:9px 16px;font-weight:800;display:none;z-index:20;max-width:94vw;text-align:center}
+#menu{inset:0;background:radial-gradient(ellipse at 50% 25%,rgba(59,130,246,.55),rgba(5,10,28,.94) 70%);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px;text-align:center}
+#menu h1{font-size:clamp(30px,7vw,58px);margin:0;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+#menu p{margin:0;font-size:clamp(15px,3.4vw,20px);font-weight:700;max-width:640px}
+.how{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:760px}
+.how div{width:150px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);border-radius:18px;padding:12px;font-weight:800;font-size:14px}
+.how svg{width:54px;height:44px;display:block;margin:0 auto 7px}
+.big{font-size:22px;padding:14px 34px;border-radius:999px;background:#ffb020;color:#231400;border-color:#fff}
+#sheet{inset:auto 0 0 0;max-height:72vh;overflow:auto;background:rgba(8,14,34,.97);border-top:3px solid #7dd3fc;z-index:25;padding:14px;display:none}
+#sheet.open{display:block}#sheet textarea{width:100%;height:180px;border-radius:12px;padding:10px;font-family:monospace}
+.worldcard{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.1);border-radius:14px;padding:10px;margin:8px 0}
+#map{right:12px;top:58px;width:104px;height:104px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(20,60,30,.75);z-index:4}
+@media(max-width:640px){#title{font-size:14px}#map{width:76px;height:76px;top:54px}.how div{width:128px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="hud" id="top"><div class="pill" id="title">🌌 Dream Infinite World</div><div class="pill" id="place">Meadow</div><div class="pill" id="coins">🪙 0</div></div>
+<canvas class="hud" id="map" width="208" height="208"></canvas>
+<div class="hud" id="toast"></div>
+<div class="hud" id="talkbar"><input id="talk" placeholder="Tell the world what to build…  e.g. build a castle">
+<div class="chips" id="chips"></div></div>
+<div class="hud" id="joy"><div id="stick"></div></div>
+<div class="hud" id="btns">
+<button class="abtn" id="Y">Y<small>TALK</small></button><button class="abtn" id="X">X<small>USE</small></button>
+<button class="abtn" id="B">B<small>BUILD</small></button><button class="abtn" id="A">A<small>JUMP</small></button></div>
+<div class="hud" id="buildbar">
+<div class="row"><b style="font-size:18px">🧱 Build</b><span id="hint">Tap a card, then tap the ground.</span>
+<button id="dreamBtn" style="background:#8b5cf6">✨ Dream-build for me</button>
+<button id="autoBtn">🤖 Auto-grow: OFF</button>
+<button id="shareBtn" style="background:#059669">🔗 Share world</button>
+<button id="worldsBtn">🌍 My Worlds</button><button id="yamlBtn">📄 World file</button></div>
+<div id="cards"></div>
+<div class="row" id="selrow"><b id="selname">Nothing picked</b>
+<button data-act="rot">↻ Turn</button><button data-act="big">＋ Bigger</button><button data-act="small">－ Smaller</button>
+<button data-act="copy">⧉ Copy</button><button data-act="del" style="background:#b91c1c">🗑 Delete</button>
+<span>Make it:</span><span id="beh"></span>
+<span>Paint:</span><span id="paint"></span></div></div>
+<div class="hud" id="sheet"></div>
+<div class="hud" id="menu">
+<h1>🌌 Dream Infinite World</h1><p>An endless world that builds itself. Walk it, build in it, talk to it — then send your world to a friend with one link.</p>
+<div class="how">
+<div><svg viewBox="0 0 60 44"><circle cx="30" cy="22" r="19" fill="none" stroke="#fff" stroke-width="3"/><circle cx="38" cy="15" r="9" fill="#9fc7ff"/></svg>Left stick<br>walk &amp; fly</div>
+<div><svg viewBox="0 0 60 44"><circle cx="30" cy="22" r="16" fill="#22c55e"/><text x="30" y="29" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">A</text></svg>A jumps<br>drag screen = look</div>
+<div><svg viewBox="0 0 60 44"><rect x="8" y="10" width="44" height="28" rx="6" fill="#ef4444"/><path d="M14 32 L26 18 L34 26 L40 20 L48 32Z" fill="#fff"/></svg>B builds<br>tap cards, tap ground</div>
+<div><svg viewBox="0 0 60 44"><rect x="6" y="8" width="48" height="26" rx="13" fill="#eab308"/><path d="M20 34 L24 42 L32 34Z" fill="#eab308"/><circle cx="20" cy="21" r="3" fill="#231400"/><circle cx="30" cy="21" r="3" fill="#231400"/><circle cx="40" cy="21" r="3" fill="#231400"/></svg>Y talks<br>“build a castle”</div>
+<div><svg viewBox="0 0 60 44"><circle cx="30" cy="22" r="17" fill="none" stroke="#7dd3fc" stroke-width="6"/><circle cx="30" cy="22" r="6" fill="#fff"/></svg>X uses portals<br>step through worlds</div>
+</div>
+<button class="big" id="playBtn">▶ PLAY</button>
+<div class="row"><button id="menuWorlds">🌍 My Worlds</button><button id="menuHow">❓ How to play</button></div>
+</div>
+<script type="module">
+import * as THREE from "./vendor/three.module.js";
+"use strict";
+/* Dream Infinite World — self-building world.
+   Patterns pulled in (see SELF_BUILDING.md): Spawn world-as-rows + behavior
+   scripts + rooms/portals + talk-to-build; three.js editor scene rows/gizmo;
+   GDevelop condition->action behavior chips; PlayCanvas play/build toggle +
+   publish; tldraw-style local-first autosave (pattern only). */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+function seedRand(s){let x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+function groundH(x,z){const d=Math.hypot(x,z);const flat=clamp((d-16)/26,0,1);
+ return (Math.sin(x*0.045)*Math.cos(z*0.04)*3.2+Math.sin(x*0.013+z*0.021)*5+Math.cos(z*0.11)*0.7)*flat;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,55,190);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,600);
+const renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x3f7a3a,1.7));
+const sun=new THREE.DirectionalLight(0xfff2cc,2.4);sun.position.set(40,70,25);scene.add(sun);
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+/* ---- infinite terrain chunks ---- */
+const CH=32, chunks=new Map();
+const trunkM=new THREE.MeshStandardMaterial({color:0x7a4a21}),leafM=new THREE.MeshStandardMaterial({color:0x2e8b3a}),
+rockM=new THREE.MeshStandardMaterial({color:0x8a8f98,flatShading:true});
+function makeChunk(cx,cz){const g=new THREE.Group();const seg=16;
+ const geo=new THREE.PlaneGeometry(CH,CH,seg,seg);geo.rotateX(-Math.PI/2);
+ const pos=geo.attributes.position,cols=[];
+ for(let i=0;i<pos.count;i++){const x=cx*CH+pos.getX(i),z=cz*CH+pos.getZ(i),h=groundH(x,z);pos.setY(i,h);
+  const c=h>4.5?[0.75,0.72,0.66]:h>1.8?[0.35,0.62,0.3]:[0.24,0.55,0.27];cols.push(...c);}
+ geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));geo.computeVertexNormals();
+ g.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true})));
+ for(let i=0;i<9;i++){const r1=seedRand(cx*91+cz*57+i*13),r2=seedRand(cx*31-cz*71+i*29);
+  const x=cx*CH+(r1-0.5)*CH,z=cz*CH+(r2-0.5)*CH;if(Math.hypot(x,z)<13)continue;const y=groundH(x,z);
+  if(r1>0.35){const t=new THREE.Group();const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,1.8,6),trunkM);tr.position.y=0.9;
+   const lf=new THREE.Mesh(new THREE.ConeGeometry(1.5,3.4,7),leafM);lf.position.y=3.4;t.add(tr,lf);t.position.set(x,y,z);t.scale.setScalar(0.8+r2*0.9);g.add(t);}
+  else{const rk=new THREE.Mesh(new THREE.DodecahedronGeometry(0.7+r2,0),rockM);rk.position.set(x,y+0.3,z);rk.rotation.set(r1*3,r2*3,0);g.add(rk);}}
+ g.position.set(0,0,0);scene.add(g);return g;}
+function updateChunks(px,pz){const ccx=Math.round(px/CH),ccz=Math.round(pz/CH);
+ for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){const k=(ccx+dx)+","+(ccz+dz);
+  if(!chunks.has(k))chunks.set(k,makeChunk(ccx+dx,ccz+dz));}
+ for(const [k,g] of chunks){const [x,z]=k.split(",").map(Number);
+  if(Math.abs(x-ccx)>3||Math.abs(z-ccz)>3){scene.remove(g);chunks.delete(k);}}}
+
+/* ---- player ---- */
+const player=new THREE.Group();let pArmL,pArmR,pLegL,pLegR;
+(function(){const skin=new THREE.MeshStandardMaterial({color:0xf2c49b}),shirt=new THREE.MeshStandardMaterial({color:0x7c3aed}),
+ pants=new THREE.MeshStandardMaterial({color:0x1e3a8a});
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry?new THREE.CapsuleGeometry(0.42,0.7,4,10):new THREE.CylinderGeometry(0.42,0.46,1.15,10),shirt);body.position.y=1.15;
+ const head=new THREE.Mesh(new THREE.SphereGeometry(0.36,16,12),skin);head.position.y=2.05;
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.38,0.4,0.2,12),new THREE.MeshStandardMaterial({color:0xffb020}));cap.position.y=2.34;
+ function limb(x,y,m){const p=new THREE.Group();p.position.set(x,y,0);const l=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.12,0.85,8),m);l.position.y=-0.4;p.add(l);player.add(p);return p;}
+ pArmL=limb(-0.58,1.55,shirt);pArmR=limb(0.58,1.55,shirt);pLegL=limb(-0.22,0.72,pants);pLegR=limb(0.22,0.72,pants);
+ const blob=new THREE.Mesh(new THREE.CircleGeometry(0.65,20),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.28}));
+ blob.rotation.x=-Math.PI/2;blob.position.y=0.03;player.add(body,head,cap,blob);scene.add(player);})();
+let px=0,pz=8,py=0,vy=0,yaw=Math.PI,pitch=0.42,walkT=0,coins=0,playing=false;
+
+/* ---- world rows: one row per object, one behavior per object (Spawn pattern) ---- */
+const CATALOG={
+ house:{name:"House",icon:'<path d="M8 24 L23 8 L38 24Z" fill="#ef4444"/><rect x="13" y="24" width="20" height="15" fill="#fde68a"/><rect x="20" y="29" width="6" height="10" fill="#7a4a21"/>'},
+ tower:{name:"Tower",icon:'<rect x="16" y="12" width="14" height="28" fill="#94a3b8"/><path d="M13 12 L23 2 L33 12Z" fill="#7c3aed"/><rect x="20" y="20" width="6" height="7" fill="#fde047"/>'},
+ tree:{name:"Tree",icon:'<path d="M23 2 L36 26 L10 26Z" fill="#22c55e"/><rect x="20" y="26" width="6" height="12" fill="#7a4a21"/>'},
+ wall:{name:"Wall",icon:'<rect x="4" y="14" width="38" height="22" fill="#b45309"/><path d="M4 25H42M16 14v11M30 25v11" stroke="#fff" stroke-width="2"/>'},
+ bridge:{name:"Bridge",icon:'<path d="M3 32 Q23 12 43 32" stroke="#d97706" stroke-width="6" fill="none"/><path d="M8 32v7M23 24v15M38 32v7" stroke="#92400e" stroke-width="4"/>'},
+ ramp:{name:"Ramp",icon:'<path d="M4 38 L42 38 L42 10Z" fill="#38bdf8"/>'},
+ arena:{name:"Arena",icon:'<ellipse cx="23" cy="26" rx="20" ry="12" fill="#e2e8f0"/><ellipse cx="23" cy="24" rx="13" ry="7" fill="#3b82f6"/>'},
+ portal:{name:"Portal",icon:'<circle cx="23" cy="21" r="16" fill="none" stroke="#22d3ee" stroke-width="6"/><circle cx="23" cy="21" r="6" fill="#a5f3fc"/>'},
+ lamp:{name:"Lamp",icon:'<rect x="21" y="18" width="4" height="20" fill="#475569"/><circle cx="23" cy="12" r="9" fill="#fde047"/>'},
+ fountain:{name:"Fountain",icon:'<ellipse cx="23" cy="34" rx="19" ry="6" fill="#38bdf8"/><path d="M23 34V14M14 22Q23 8 32 22" stroke="#bae6fd" stroke-width="4" fill="none"/>'},
+ rock:{name:"Rock",icon:'<path d="M8 36 L14 16 L30 9 L40 24 L36 36Z" fill="#94a3b8"/>'},
+ coin:{name:"Coin",icon:'<circle cx="23" cy="21" r="15" fill="#facc15"/><text x="23" y="28" text-anchor="middle" font-size="17" font-weight="900" fill="#854d0e">$</text>'},
+ bot:{name:"Buddy",icon:'<circle cx="23" cy="13" r="8" fill="#f2c49b"/><rect x="14" y="21" width="18" height="17" rx="5" fill="#06b6d4"/>'},
+ car:{name:"Car",icon:'<rect x="4" y="22" width="38" height="11" rx="4" fill="#ef4444"/><path d="M12 22 L18 12 H30 L36 22Z" fill="#fca5a5"/><circle cx="13" cy="34" r="5" fill="#111"/><circle cx="33" cy="34" r="5" fill="#111"/>'},
+ sign:{name:"Sign",icon:'<rect x="21" y="20" width="4" height="19" fill="#7a4a21"/><rect x="6" y="6" width="34" height="15" rx="3" fill="#f59e0b"/>'},
+ castle:{name:"Castle",icon:'<rect x="8" y="16" width="30" height="23" fill="#cbd5e1"/><rect x="6" y="8" width="9" height="31" fill="#94a3b8"/><rect x="31" y="8" width="9" height="31" fill="#94a3b8"/><path d="M23 16v-9l9 4-9 4" fill="#ef4444"/>'}};
+const BEHAVIORS=["still","spin","bob","patrol","collect","portal","bounce","glow"];
+let world={name:"My Dream World",room:"main",sky:"day",objects:[]};
+let uid=1, selected=null, placing=null, buildMode=false, autoGrow=false;
+const built=new THREE.Group();scene.add(built);
+const selRing=new THREE.Mesh(new THREE.RingGeometry(1.5,1.8,32),new THREE.MeshBasicMaterial({color:0xffb020,side:THREE.DoubleSide}));
+selRing.rotation.x=-Math.PI/2;selRing.visible=false;scene.add(selRing);
+function mat(c){return new THREE.MeshStandardMaterial({color:c,flatShading:true})}
+function box(w,h,d,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);return m}
+function buildMesh(row){const g=new THREE.Group();const c=row.color||0xffffff;
+ const T=row.type;
+ if(T==="house"){g.add(box(4,2.8,3.6,0xfde68a,0,1.4,0));const r=new THREE.Mesh(new THREE.ConeGeometry(3.4,2,4),mat(c===0xffffff?0xef4444:c));r.position.y=3.8;r.rotation.y=Math.PI/4;g.add(r);g.add(box(0.9,1.7,0.15,0x7a4a21,0,0.85,1.85));g.add(box(0.8,0.8,0.12,0xbae6fd,-1.2,1.7,1.85));}
+ else if(T==="tower"){const t=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.8,7,10),mat(c===0xffffff?0x94a3b8:c));t.position.y=3.5;g.add(t);const r=new THREE.Mesh(new THREE.ConeGeometry(2.1,2.6,10),mat(0x7c3aed));r.position.y=8.3;g.add(r);}
+ else if(T==="castle"){g.add(box(7,4,5,c===0xffffff?0xcbd5e1:c,0,2,0));[-3.4,3.4].forEach(x=>{const t=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.4,6.5,10),mat(0x94a3b8));t.position.set(x,3.25,1.8);g.add(t);const r=new THREE.Mesh(new THREE.ConeGeometry(1.7,2.2,10),mat(0xef4444));r.position.set(x,7.6,1.8);g.add(r);});g.add(box(1.6,2.6,0.2,0x475569,0,1.3,2.55));}
+ else if(T==="tree"){const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.38,2,7),trunkM);tr.position.y=1;const lf=new THREE.Mesh(new THREE.ConeGeometry(1.8,4.2,8),mat(c===0xffffff?0x2e8b3a:c));lf.position.y=4;g.add(tr,lf);}
+ else if(T==="wall"){g.add(box(5,2.6,0.6,c===0xffffff?0xb45309:c,0,1.3,0));}
+ else if(T==="bridge"){for(let i=-3;i<=3;i++)g.add(box(1.1,0.35,3.2,0xd97706,i*1.15,1.6-Math.abs(i)*0.22,0));[-1.5,1.5].forEach(z=>g.add(box(8.4,0.25,0.25,0x92400e,0,2.3,z)));}
+ else if(T==="ramp"){const s=new THREE.Shape();s.moveTo(-3,0);s.lineTo(3,0);s.lineTo(3,3);s.closePath();const m=new THREE.Mesh(new THREE.ExtrudeGeometry(s,{depth:3,bevelEnabled:false}),mat(c===0xffffff?0x38bdf8:c));m.position.z=-1.5;g.add(m);}
+ else if(T==="arena"){const base=new THREE.Mesh(new THREE.CylinderGeometry(6,6.4,0.7,24),mat(0xe2e8f0));base.position.y=0.35;const mat2=new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.6,0.25,24),mat(c===0xffffff?0x3b82f6:c));mat2.position.y=0.8;g.add(base,mat2);for(let i=0;i<4;i++){const a=i*Math.PI/2+0.78;g.add(box(0.35,2.6,0.35,0xef4444,Math.cos(a)*4.6,2,Math.sin(a)*4.6));}}
+ else if(T==="portal"){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.9,0.28,10,28),new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x0e7490}));ring.position.y=2.3;const disc=new THREE.Mesh(new THREE.CircleGeometry(1.75,28),new THREE.MeshBasicMaterial({color:0xa5f3fc,transparent:true,opacity:0.55,side:THREE.DoubleSide}));disc.position.y=2.3;g.add(ring,disc);g.userData.spinPart=ring;}
+ else if(T==="lamp"){g.add(box(0.22,3.2,0.22,0x475569,0,1.6,0));const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,10),new THREE.MeshStandardMaterial({color:0xfde047,emissive:0xa16207}));bulb.position.y=3.5;g.add(bulb);const L=new THREE.PointLight(0xffe9a3,28,18);L.position.y=3.5;g.add(L);}
+ else if(T==="fountain"){const b=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.9,0.8,18),mat(0x94a3b8));b.position.y=0.4;const w=new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,0.2,18),mat(0x38bdf8));w.position.y=0.85;g.add(b,w,box(0.4,2.2,0.4,0x94a3b8,0,1.4,0));const top=new THREE.Mesh(new THREE.SphereGeometry(0.55,12,10),mat(0xbae6fd));top.position.y=2.8;g.add(top);}
+ else if(T==="rock"){const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1.5,0),mat(c===0xffffff?0x8a8f98:c));r.position.y=0.9;g.add(r);}
+ else if(T==="coin"){const m=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.75,0.18,20),new THREE.MeshStandardMaterial({color:0xfacc15,emissive:0x854d0e,metalness:0.5,roughness:0.3}));m.rotation.x=Math.PI/2;m.position.y=1.3;g.add(m);g.userData.spinPart=m;}
+ else if(T==="bot"){g.add(box(0.85,1.05,0.55,c===0xffffff?0x06b6d4:c,0,1.05,0));const h=new THREE.Mesh(new THREE.SphereGeometry(0.38,14,10),mat(0xf2c49b));h.position.y=1.95;g.add(h);g.add(box(0.3,0.7,0.3,0x1e3a8a,-0.22,0.35,0),box(0.3,0.7,0.3,0x1e3a8a,0.22,0.35,0));}
+ else if(T==="car"){g.add(box(3.6,0.75,1.7,c===0xffffff?0xef4444:c,0,0.75,0));g.add(box(1.9,0.7,1.55,0xfca5a5,-0.15,1.4,0));[[-1.2,-0.85],[1.2,-0.85],[-1.2,0.85],[1.2,0.85]].forEach(p=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.3,14),mat(0x111827));w.rotation.x=Math.PI/2;w.position.set(p[0],0.42,p[1]);g.add(w);});}
+ else if(T==="sign"){g.add(box(0.22,2.2,0.22,0x7a4a21,0,1.1,0));g.add(box(2.6,1.1,0.18,c===0xffffff?0xf59e0b:c,0,2.4,0));}
+ else g.add(box(1.6,1.6,1.6,c,0,0.8,0));
+ g.position.set(row.x,row.y,row.z);g.rotation.y=row.ry||0;g.scale.setScalar(row.s||1);
+ g.traverse(o=>o.userData.rowId=row.id);g.userData.row=row;return g;}
+function refreshObject(row){const old=built.children.find(m=>m.userData.row&&m.userData.row.id===row.id);
+ if(old)built.remove(old);built.add(buildMesh(row));}
+function addObject(type,x,z,opts={}){const row=Object.assign({id:uid++,type,x:+x.toFixed(2),z:+z.toFixed(2),
+ y:+(opts.y!==undefined?opts.y:groundH(x,z)).toFixed(2),ry:opts.ry||0,s:opts.s||1,
+ color:opts.color||0xffffff,behavior:opts.behavior||(type==="coin"?"collect":type==="portal"?"portal":type==="bot"?"patrol":"still"),
+ place:opts.place||""},{});world.objects.push(row);built.add(buildMesh(row));save();return row;}
+function removeObject(row){world.objects=world.objects.filter(o=>o!==row);
+ const m=built.children.find(m=>m.userData.row===row);if(m)built.remove(m);if(selected===row)select(null);save();}
+function select(row){selected=row;$("selname").textContent=row?CATALOG[row.type].name+" picked — drag it, turn it, paint it":"Nothing picked";
+ selRing.visible=!!row;if(row)selRing.position.set(row.x,row.y+0.12,row.z);
+ document.querySelectorAll("#beh button").forEach(b=>b.classList.toggle("on",row&&b.dataset.b===row.behavior));}
+function rebuildAll(){built.clear();world.objects.forEach(r=>{r.id=r.id||uid++;uid=Math.max(uid,r.id+1);built.add(buildMesh(r));});applySky();}
+function pack(w){return btoa(unescape(encodeURIComponent(JSON.stringify(w)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function unpack(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return JSON.parse(decodeURIComponent(escape(atob(s))))}
+function save(){try{localStorage.setItem("dream_world_autosave",JSON.stringify(world));
+ history.replaceState(null,"","#world="+pack(world));}catch(e){} updateHud();}
+function loadInitial(){const m=location.hash.match(/world=([A-Za-z0-9\-_]+)/);
+ if(m){try{world=unpack(m[1]);rebuildAll();toast("Shared world loaded: "+world.name);return;}catch(e){}}
+ try{const s=localStorage.getItem("dream_world_autosave");if(s){world=JSON.parse(s);rebuildAll();return;}}catch(e){}
+ starterWorld();}
+function starterWorld(){world={name:"My Dream World",room:"main",sky:"day",objects:[]};uid=1;
+ addObject("house",-7,-6);addObject("tree",-11,-2);addObject("tree",9,-9);addObject("fountain",0,-13);
+ addObject("lamp",-4,-11);addObject("lamp",4,-11);addObject("sign",2,3,{ry:-0.4});
+ addObject("portal",11,2,{place:"sky"});addObject("portal",-11,4,{place:"arena"});
+ addObject("coin",0,-6);addObject("coin",3,-9);addObject("bot",5,-4);save();}
+function applySky(){const night=world.sky==="night",sunset=world.sky==="sunset";
+ scene.background.set(night?0x0b1026:sunset?0xff9a5c:0x87ceeb);scene.fog.color.copy(scene.background);
+ sun.intensity=night?0.5:2.4;sun.color.set(sunset?0xffb37a:0xfff2cc);}
+function toast(msg,ms=2600){const t=$("toast");t.textContent=msg;t.style.display="block";
+ clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",ms);}
+function updateHud(){$("coins").textContent="🪙 "+coins+"  ·  🧱 "+world.objects.length;}
+
+/* ---- build tray (picture cards) ---- */
+const cardsEl=$("cards");
+Object.entries(CATALOG).forEach(([type,c])=>{const d=document.createElement("div");d.className="card";d.dataset.type=type;
+ d.innerHTML=`<svg viewBox="0 0 46 42">${c.icon}</svg><span>${c.name}</span>`;
+ d.onclick=()=>{placing=type;document.querySelectorAll(".card").forEach(x=>x.classList.toggle("sel",x===d));
+  $("hint").textContent="Now tap the ground to place your "+c.name+".";};cardsEl.appendChild(d);});
+BEHAVIORS.forEach(b=>{const btn=document.createElement("button");btn.textContent=b;btn.dataset.b=b;
+ btn.onclick=()=>{if(!selected)return toast("Pick something first, then choose how it acts.");
+  selected.behavior=b;select(selected);save();toast(CATALOG[selected.type].name+" will now: "+b);};
+ $("beh").appendChild(btn);});
+[0xef4444,0xf59e0b,0xfacc15,0x22c55e,0x38bdf8,0x8b5cf6,0xec4899,0xffffff].forEach(c=>{
+ const btn=document.createElement("button");btn.style.background="#"+c.toString(16).padStart(6,"0");
+ btn.style.width="34px";btn.style.height="34px";btn.style.borderRadius="50%";btn.textContent="";
+ btn.onclick=()=>{if(!selected)return toast("Pick something first, then paint it.");
+  selected.color=c;refreshObject(selected);select(selected);save();};$("paint").appendChild(btn);});
+document.querySelectorAll("#selrow [data-act]").forEach(btn=>btn.onclick=()=>{if(!selected)return toast("Pick something first.");
+ const a=btn.dataset.act;
+ if(a==="rot")selected.ry=(selected.ry||0)+Math.PI/4;
+ if(a==="big")selected.s=clamp((selected.s||1)*1.2,0.3,4);
+ if(a==="small")selected.s=clamp((selected.s||1)/1.2,0.3,4);
+ if(a==="copy"){const r=addObject(selected.type,selected.x+3,selected.z+2,{ry:selected.ry,s:selected.s,color:selected.color,behavior:selected.behavior,place:selected.place});select(r);toast("Copied!");return;}
+ if(a==="del"){const n=CATALOG[selected.type].name;removeObject(selected);toast(n+" deleted.");return;}
+ refreshObject(selected);select(selected);save();});
+
+/* ---- talk-to-build: local word matcher + templates, no paid keys ---- */
+const COLORS={red:0xef4444,orange:0xf59e0b,yellow:0xfacc15,green:0x22c55e,blue:0x38bdf8,purple:0x8b5cf6,pink:0xec4899,white:0xffffff,gold:0xfacc15};
+const WORDS={house:"house",home:"house",tower:"tower",castle:"castle",tree:"tree",wall:"wall",bridge:"bridge",ramp:"ramp",arena:"arena",ring:"arena",portal:"portal",lamp:"lamp",light:"lamp",fountain:"fountain",rock:"rock",coin:"coin",buddy:"bot",friend:"bot",bot:"bot",car:"car",sign:"sign"};
+function front(dist=7){return [px+Math.sin(yaw)*dist,pz+Math.cos(yaw)*dist]}
+function ringOf(type,n,r,cx,cz,opts={}){for(let i=0;i<n;i++){const a=i/n*Math.PI*2;
+ addObject(type,cx+Math.cos(a)*r,cz+Math.sin(a)*r,Object.assign({},opts,{ry:-a}));}}
+function talkBuild(raw){const q=" "+raw.toLowerCase().trim()+" ";let made=0;const say=[];
+ const colorName=Object.keys(COLORS).find(c=>q.includes(" "+c+" "));const color=colorName?COLORS[colorName]:undefined;
+ const numM=q.match(/\b(\d+|two|three|four|five|six|eight|ten|twelve)\b/);
+ const NUM={two:2,three:3,four:4,five:5,six:6,eight:8,ten:10,twelve:12};
+ const n=numM?clamp(NUM[numM[1]]||parseInt(numM[1]),1,24):1;
+ const [fx,fz]=front(9);
+ if(/clear|delete all|wipe/.test(q)){world.objects.slice().forEach(removeObject);toast("World cleared. Fresh canvas!");return 0;}
+ if(/night|dark/.test(q)){world.sky="night";applySky();save();toast("🌙 Night falls. Lamps glow.");return 0;}
+ if(/sunset/.test(q)){world.sky="sunset";applySky();save();toast("🌇 Sunset!");return 0;}
+ if(/day|morning|sunny/.test(q)){world.sky="day";applySky();save();toast("☀️ Daytime!");return 0;}
+ if(/castle/.test(q)){addObject("castle",fx,fz-4,{color});ringOf("wall",6,11,fx,fz-4);ringOf("lamp",4,9,fx,fz-4);
+  addObject("portal",fx+8,fz+4,{place:"sky"});made=12;say.push("a castle with walls, lamps and a sky portal");}
+ else if(/village|town|city/.test(q)){for(let i=0;i<5;i++)addObject("house",fx+(i%3-1)*9,fz+Math.floor(i/3)*9-4,{ry:seedRand(i)*0.6-0.3});
+  ringOf("lamp",6,13,fx,fz);ringOf("tree",8,16,fx,fz);addObject("fountain",fx,fz);made=20;say.push("a whole village");}
+ else if(/arena|stadium|fight/.test(q)){addObject("arena",fx,fz-3,{color});ringOf("lamp",6,11,fx,fz-3);
+  ringOf("coin",6,8,fx,fz-3);addObject("bot",fx+3,fz);made=14;say.push("a fight arena with lights and coins");}
+ else if(/forest|woods|garden/.test(q)){for(let i=0;i<16;i++){const a=seedRand(i*3)*6.28,r=4+seedRand(i*7)*15;
+  addObject("tree",fx+Math.cos(a)*r,fz+Math.sin(a)*r,{s:0.8+seedRand(i)*1.1,color});}made=16;say.push("a forest");}
+ else if(/sky island|floating/.test(q)){buildSkyIsland();made=8;say.push("a sky island — step through the cyan portal");}
+ else if(/race|track|road/.test(q)){for(let i=0;i<8;i++)addObject("ramp",fx+i*7-24,fz,{ry:Math.PI/2});
+  ringOf("coin",8,14,fx,fz);addObject("car",fx,fz+5,{color});made=17;say.push("a stunt track with a car");}
+ else if(/party|festival/.test(q)){ringOf("lamp",8,10,fx,fz);ringOf("coin",8,7,fx,fz);addObject("fountain",fx,fz);
+  for(let i=0;i<4;i++)addObject("bot",fx+(i-1.5)*4,fz+5);made=21;say.push("a party plaza");}
+ else{const found=Object.keys(WORDS).filter(w=>new RegExp("\\b"+w+"s?\\b").test(q));
+  if(!found.length){toast("I don't know that one yet — try “build a castle”, “5 trees”, “purple tower”, “arena”, “make it night”.",4200);return 0;}
+  found.forEach(w=>{const type=WORDS[w];
+   if(/around|ring|circle/.test(q)){ringOf(type,Math.max(n,6),9,fx,fz,{color});made+=Math.max(n,6);}
+   else for(let i=0;i<n;i++){addObject(type,fx+(i-(n-1)/2)*4.5,fz,{color,ry:yaw});made++;}});
+  say.push(made+" thing"+(made>1?"s":""));}
+ save();toast("✨ Built "+say.join("")+"! ("+world.objects.length+" pieces in your world)");return made;}
+function buildSkyIsland(){if(world.objects.some(o=>o.place==="sky-home"))return;
+ addObject("arena",0,-160,{y:26,color:0x8b5cf6,place:"sky-home"});
+ ringOf("tree",6,10,0,-160,{});world.objects.slice(-6).forEach(o=>{o.y=26.6;refreshObject(o);});
+ addObject("portal",0,-152,{y:26.6,place:"meadow"});addObject("lamp",5,-160,{y:26.6});save();}
+const CHIPS=["Build a castle","Make a village","5 trees","Purple tower","Fight arena","Sky island","Make it night","Party plaza"];
+CHIPS.forEach(c=>{const b=document.createElement("button");b.textContent=c;b.onclick=()=>{talkBuild(c)};$("chips").appendChild(b);});
+$("talk").addEventListener("keydown",e=>{if(e.key==="Enter"){talkBuild(e.target.value);e.target.value="";}});
+
+/* ---- self-building agent loop: proposes, applies, proof-counts ---- */
+const DREAM_PLANS=[
+ ["a lamp path so you can find your way at night",()=>{for(let i=0;i<5;i++)addObject("lamp",px+Math.sin(yaw)*(6+i*6),pz+Math.cos(yaw)*(6+i*6));}],
+ ["a coin trail to follow",()=>{for(let i=0;i<6;i++)addObject("coin",px+Math.sin(yaw+i*0.35)*(6+i*4),pz+Math.cos(yaw+i*0.35)*(6+i*4));}],
+ ["a buddy to keep you company",()=>addObject("bot",px+4,pz+3)],
+ ["trees for shade",()=>{const[fx,fz]=front(11);ringOf("tree",5,7,fx,fz);}],
+ ["a lookout tower",()=>{const[fx,fz]=front(13);addObject("tower",fx,fz);}],
+ ["a fountain plaza",()=>{const[fx,fz]=front(12);addObject("fountain",fx,fz);ringOf("lamp",4,7,fx,fz);}],
+ ["a portal so this place connects to the sky",()=>{buildSkyIsland();addObject("portal",px+6,pz,{place:"sky"});}],
+ ["a house to come home to",()=>{const[fx,fz]=front(12);addObject("house",fx,fz);}]];let dreamStep=0;
+function dreamBuild(){const before=world.objects.length;const [what,fn]=DREAM_PLANS[dreamStep%DREAM_PLANS.length];dreamStep++;
+ fn();save();const added=world.objects.length-before;
+ toast("🤖 The world built itself: "+what+" (+"+added+" pieces, "+world.objects.length+" total)");return added;}
+$("dreamBtn").onclick=dreamBuild;
+let autoTimer=null;
+$("autoBtn").onclick=()=>{autoGrow=!autoGrow;$("autoBtn").textContent="🤖 Auto-grow: "+(autoGrow?"ON":"OFF");
+ $("autoBtn").classList.toggle("on",autoGrow);
+ if(autoGrow){dreamBuild();autoTimer=setInterval(dreamBuild,9000);}else clearInterval(autoTimer);};
+
+/* ---- share / publish / My Worlds / world file (YAML rows) ---- */
+$("shareBtn").onclick=async()=>{save();const url=location.href;
+ try{if(navigator.share)await navigator.share({title:world.name,text:"Come see my Dream World!",url});
+ else{await navigator.clipboard.writeText(url);toast("🔗 Share link copied! Anyone opening it lands in this exact world.");}}
+ catch(e){toast("Your world is packed in the link at the top — copy it to share.");}};
+function myWorlds(){try{return JSON.parse(localStorage.getItem("dream_my_worlds")||"[]")}catch(e){return[]}}
+function showSheet(html){const s=$("sheet");s.innerHTML=html;s.classList.add("open");}
+function showWorlds(){const list=myWorlds();
+ showSheet(`<div class="row"><b style="font-size:20px">🌍 My Worlds</b><button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="saveWorld">💾 Save this world here</button><button id="newWorld">✨ Brand-new world</button></div>
+ <p>Room: <b>${world.room}</b> · Share links carry the whole world inside them — no account, no server.</p>`+
+ (list.length?list.map((w,i)=>`<div class="worldcard"><span><b>${w.name}</b><br>${w.objects.length} pieces</span>
+ <span><button data-load="${i}">▶ Play</button> <button data-del="${i}">🗑</button></span></div>`).join("")
+ :"<p>No saved worlds yet — build something, then save it here.</p>"));
+ $("saveWorld").onclick=()=>{const name=prompt("Name your world:",world.name)||world.name;world.name=name;
+  const l=myWorlds();l.unshift(JSON.parse(JSON.stringify(world)));localStorage.setItem("dream_my_worlds",JSON.stringify(l.slice(0,24)));
+  save();showWorlds();toast("💾 Saved “"+name+"” to My Worlds.");};
+ $("newWorld").onclick=()=>{starterWorld();$("sheet").classList.remove("open");toast("✨ Fresh world!");};
+ document.querySelectorAll("[data-load]").forEach(b=>b.onclick=()=>{world=JSON.parse(JSON.stringify(myWorlds()[+b.dataset.load]));
+  rebuildAll();save();$("sheet").classList.remove("open");toast("▶ "+world.name);});
+ document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const l=myWorlds();l.splice(+b.dataset.del,1);
+  localStorage.setItem("dream_my_worlds",JSON.stringify(l));showWorlds();});}
+$("worldsBtn").onclick=showWorlds;$("menuWorlds").onclick=showWorlds;
+function toYAML(){let y="# Dream Infinite World — one row per object, one behavior per object\n";
+ y+=`name: ${world.name}\nroom: ${world.room}\nsky: ${world.sky}\nobjects:\n`;
+ world.objects.forEach(o=>{y+=`  - {id: ${o.id}, type: ${o.type}, x: ${o.x}, y: ${o.y}, z: ${o.z}, ry: ${(+o.ry).toFixed(2)}, scale: ${(+o.s).toFixed(2)}, color: "#${(o.color||0xffffff).toString(16).padStart(6,"0")}", behavior: ${o.behavior}${o.place?", place: "+o.place:""}}\n`;});
+ return y;}
+$("yamlBtn").onclick=()=>{showSheet(`<div class="row"><b style="font-size:20px">📄 Your world file</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="dlYaml">⬇ Download</button></div>
+ <p>Every piece is one row. Edit the words, paste back, press Load — the world rebuilds itself from the file, live, no reload.</p>
+ <textarea id="yamlText">${toYAML()}</textarea><div class="row"><button id="loadYaml">▶ Load this file into the world</button></div>`);
+ $("dlYaml").onclick=()=>{const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([toYAML()],{type:"text/yaml"}));a.download="dream-world.yaml";a.click();};
+ $("loadYaml").onclick=()=>{const rows=[];let id=1;
+  $("yamlText").value.split("\n").forEach(line=>{const m=line.match(/type:\s*(\w+).*?x:\s*(-?[\d.]+).*?y:\s*(-?[\d.]+).*?z:\s*(-?[\d.]+)/);
+   if(m&&CATALOG[m[1]]){const beh=(line.match(/behavior:\s*(\w+)/)||[])[1]||"still";
+    const col=(line.match(/color:\s*"#([0-9a-f]{6})"/i)||[])[1];
+    rows.push({id:id++,type:m[1],x:+m[2],y:+m[3],z:+m[4],ry:0,s:1,color:col?parseInt(col,16):0xffffff,behavior:beh,place:""});}});
+  if(!rows.length)return toast("No world rows found in that file.");
+  world.objects=rows;uid=id;rebuildAll();save();$("sheet").classList.remove("open");
+  toast("📄 World rebuilt from file: "+rows.length+" pieces, live!");};};
+
+/* ---- input: joystick, A/B/X/Y, drag look, tap-place, drag-move ---- */
+let joyX=0,joyY=0;const joy=$("joy"),stick=$("stick");let joyId=null;
+joy.addEventListener("pointerdown",e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e);});
+joy.addEventListener("pointermove",e=>{if(e.pointerId===joyId)joyMove(e);});
+["pointerup","pointercancel"].forEach(ev=>joy.addEventListener(ev,()=>{joyId=null;joyX=joyY=0;stick.style.left="39px";stick.style.top="39px";}));
+function joyMove(e){const r=joy.getBoundingClientRect();let dx=e.clientX-(r.left+64),dy=e.clientY-(r.top+64);
+ const d=Math.hypot(dx,dy);if(d>44){dx*=44/d;dy*=44/d;}joyX=dx/44;joyY=dy/44;
+ stick.style.left=(39+dx)+"px";stick.style.top=(39+dy)+"px";}
+const keys={};addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;
+ if(e.key===" "){jump();e.preventDefault();}});
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+function jump(){const floor=floorAt(px,pz);if(Math.abs(py-floor)<0.15)vy=8.5;}
+function floorAt(x,z){if(Math.hypot(x,z+160)<11)return 26.6;return groundH(x,z);}
+$("A").onclick=jump;
+$("B").onclick=()=>{buildMode=!buildMode;$("buildbar").classList.toggle("open",buildMode);
+ $("B").classList.toggle("on",buildMode);if(buildMode)toast("🧱 Build mode — tap a card, tap the ground. Drag pieces to move them.");};
+$("Y").onclick=()=>{const t=$("talkbar");t.classList.toggle("open");if(t.classList.contains("open"))$("talk").focus();};
+$("X").onclick=usePortal;
+function usePortal(){const p=world.objects.find(o=>o.type==="portal"&&Math.hypot(o.x-px,o.z-pz)<4.5);
+ if(!p)return toast("Walk to a glowing portal ring, then press X.");
+ if(p.place==="sky"){buildSkyIsland();px=0;pz=-155;py=27;$("place").textContent="☁️ Sky Island";toast("☁️ Sky Island!");}
+ else if(p.place==="arena"){px=40;pz=-40;py=groundH(px,pz);$("place").textContent="🏟 Arena Fields";
+  if(!world.objects.some(o=>o.place==="arena-home")){addObject("arena",40,-52,{place:"arena-home"});ringOf("lamp",6,11,40,-52);}toast("🏟 Arena Fields!");}
+ else{px=0;pz=8;py=groundH(0,8);$("place").textContent="Meadow";toast("🌿 Back to the Meadow.");}}
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let dragLook=null,dragObj=null,downAt=0,downXY=null;
+const cv=$("c");
+cv.addEventListener("pointerdown",e=>{downAt=Date.now();downXY=[e.clientX,e.clientY];
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+ if(buildMode){const hits=ray.intersectObjects(built.children,true);
+  if(hits.length){const row=world.objects.find(o=>o.id===hits[0].object.userData.rowId);
+   if(row){select(row);dragObj=row;return;}}}
+ dragLook=[e.clientX,e.clientY];});
+cv.addEventListener("pointermove",e=>{
+ if(dragObj){ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+  const t=(dragObj.y-ray.ray.origin.y)/ray.ray.direction.y;
+  if(t>0){const p=ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(t));
+   dragObj.x=+clamp(p.x,-400,400).toFixed(2);dragObj.z=+clamp(p.z,-400,400).toFixed(2);
+   if(!(Math.hypot(dragObj.x,dragObj.z+160)<11))dragObj.y=+groundH(dragObj.x,dragObj.z).toFixed(2);
+   refreshObject(dragObj);select(dragObj);}return;}
+ if(dragLook){yaw-=(e.clientX-dragLook[0])*0.005;pitch=clamp(pitch+(e.clientY-dragLook[1])*0.004,0.08,1.25);
+  dragLook=[e.clientX,e.clientY];}});
+cv.addEventListener("pointerup",e=>{const wasDrag=dragObj;dragObj=null;dragLook=null;
+ if(wasDrag){save();return;}
+ if(buildMode&&placing&&Date.now()-downAt<350&&Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1])<12){
+  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+  const t=(0-ray.ray.origin.y)/ray.ray.direction.y;
+  if(t>0){const p=ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(t));
+   const x=clamp(p.x,px-70,px+70),z=clamp(p.z,pz-70,pz+70);
+   const row=addObject(placing,x,z,{ry:yaw});select(row);
+   toast(CATALOG[placing].name+" placed! Drag it, turn it, paint it, or tap ground for another.");}}});
+
+/* ---- minimap + main loop: behaviors are condition->action chips ---- */
+const mapCtx=$("map").getContext("2d");
+function drawMap(){const s=208/170;mapCtx.clearRect(0,0,208,208);
+ world.objects.forEach(o=>{const x=104+(o.x-px)*s,y=104+(o.z-pz)*s;if(x<0||x>208||y<0||y>208)return;
+  mapCtx.fillStyle=o.type==="portal"?"#22d3ee":o.type==="coin"?"#facc15":"#fff";
+  mapCtx.beginPath();mapCtx.arc(x,y,o.type==="portal"?5:3,0,7);mapCtx.fill();});
+ mapCtx.fillStyle="#ffb020";mapCtx.beginPath();mapCtx.arc(104,104,6,0,7);mapCtx.fill();}
+let last=performance.now(),mapT=0;
+function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)/1000);last=now;const t=now/1000;
+ if(playing){let mx=joyX,mz=joyY;
+  if(keys["w"]||keys["arrowup"])mz-=1;if(keys["s"]||keys["arrowdown"])mz+=1;
+  if(keys["a"]||keys["arrowleft"])mx-=1;if(keys["d"]||keys["arrowright"])mx+=1;
+  const mag=Math.hypot(mx,mz);
+  if(mag>0.12){const sp=(keys["shift"]?17:9.5)*dt/Math.max(1,mag);
+   const sin=Math.sin(yaw),cos=Math.cos(yaw);
+   px+=(mx*cos-mz*sin)*sp;pz+=(-mx*sin-mz*cos)*sp;walkT+=dt*11;
+   player.rotation.y=Math.atan2(mx*cos-mz*sin,-mx*sin-mz*cos);}
+  const floor=floorAt(px,pz);vy-=24*dt;py+=vy*dt;if(py<floor){py=floor;vy=0;}
+  player.position.set(px,py+Math.abs(Math.sin(walkT))*0.08,pz);
+  const swing=mag>0.12?Math.sin(walkT)*0.75:0;
+  pArmL.rotation.x=swing;pArmR.rotation.x=-swing;pLegL.rotation.x=-swing;pLegR.rotation.x=swing;
+  updateChunks(px,pz);
+  /* behaviors: each row runs its one behavior script */
+  for(const row of world.objects.slice()){const m=built.children.find(x=>x.userData.row===row);if(!m)continue;
+   if(row.behavior==="spin")m.rotation.y+=dt*1.6;
+   else if(row.behavior==="bob")m.position.y=row.y+Math.sin(t*2.4+row.id)*0.35;
+   else if(row.behavior==="bounce")m.position.y=row.y+Math.abs(Math.sin(t*3.4+row.id))*0.9;
+   else if(row.behavior==="glow"){const s=(row.s||1)*(1+Math.sin(t*3+row.id)*0.07);m.scale.setScalar(s);}
+   else if(row.behavior==="patrol"){row.x+=Math.sin(t*0.55+row.id)*dt*2.2;row.z+=Math.cos(t*0.42+row.id)*dt*2.2;
+    row.y=groundH(row.x,row.z);m.position.set(row.x,row.y,row.z);m.rotation.y=Math.atan2(Math.sin(t*0.55+row.id),Math.cos(t*0.42+row.id));}
+   else if(row.behavior==="collect"&&Math.hypot(row.x-px,row.z-pz)<1.7&&Math.abs(row.y-py)<3){
+    coins++;removeObject(row);toast("🪙 Coin! "+coins+" collected.");updateHud();}
+   if(m.userData.spinPart)m.userData.spinPart.rotation.z+=dt*2;}
+  if(selected)selRing.position.set(selected.x,(selected.y||0)+0.12,selected.z);
+  const cd=15;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*cd,py+3+Math.sin(pitch)*cd,pz-Math.cos(yaw)*Math.cos(pitch)*cd);
+  camera.lookAt(px,py+2.2,pz);
+  mapT+=dt;if(mapT>0.25){mapT=0;drawMap();}}
+ renderer.render(scene,camera);}
+$("playBtn").onclick=()=>{$("menu").style.display="none";playing=true;toast("🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
+$("menuHow").onclick=()=>toast("Stick walks · drag looks · A jumps · B builds (cards + tap ground) · Y talk-to-build · X portals · Share packs your world into a link.",6000);
+loadInitial();updateChunks(0,8);player.position.set(px,groundH(px,pz),pz);py=groundH(px,pz);updateHud();
+requestAnimationFrame(tick);
+/* proof hooks + room sync (same-device tabs; room state is multiplayer-ready) */
+try{const bc=new BroadcastChannel("dream-world-"+world.room);
+ bc.onmessage=e=>{if(e.data&&e.data.objects){world=e.data;rebuildAll();toast("🌐 Room updated live — no reload!");}};
+ setInterval(()=>{if(playing)bc.postMessage(world);},4000);}catch(e){}
+window.DREAM={talkBuild,dreamBuild,addObject,world:()=>world,state:()=>({objects:world.objects.length,coins,px,pz,sky:world.sky}),
+ shareHash:()=>"#world="+pack(world),yaml:toYAML,play:()=>$("playBtn").click(),
+ build:()=>{if(!buildMode)$("B").click();},place:(type,x,z)=>addObject(type,x,z)};
+const demo=new URLSearchParams(location.search).get("demo");
+if(demo){$("playBtn").click();
+ if(demo==="build"){setTimeout(()=>{window.DREAM.build();addObject("castle",-4,-18);addObject("tree",6,-16);addObject("lamp",0,-12);select(world.objects[world.objects.length-3]);},600);}
+ if(demo==="talk"){setTimeout(()=>{$("Y").click();$("talk").value="build a castle";talkBuild("build a castle");},600);}
+ if(demo==="night"){setTimeout(()=>{talkBuild("make it night");talkBuild("party plaza");},600);}
+ if(demo==="dream"){setTimeout(()=>{window.DREAM.build();dreamBuild();dreamBuild();},600);}}
+</script></body></html>
