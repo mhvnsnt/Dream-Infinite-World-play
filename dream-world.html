@@ -58,6 +58,10 @@ button:active{transform:scale(.96)}button.on{background:#ffb020;color:#231400;bo
 <button id="autoBtn">🤖 Auto-grow: OFF</button>
 <button id="shareBtn" style="background:#059669">🔗 Share world</button>
 <button id="worldsBtn">🌍 My Worlds</button><button id="yamlBtn">📄 World file</button></div>
+<div class="row"><button id="feedBtn">🌐 World Feed</button><button id="brickBtn">🧩 Behavior Bricks</button>
+<button id="assetBtn">🎨 Make an Asset</button><button id="roomBtn">🏠 Room / Friends</button>
+<button id="shopBtn">💰 Coins &amp; Shop</button><button id="hudBtn">🖼 HUD Editor</button>
+<button id="agentBtn">🤖 Agent Team</button><button id="undoBtn">↩ Undo</button><button id="dlBtn">⬇ Download game</button><button id="listBtn">🌳 World list</button></div>
 <div id="cards"></div>
 <div class="row" id="selrow"><b id="selname">Nothing picked</b>
 <button data-act="rot">↻ Turn</button><button data-act="big">＋ Bigger</button><button data-act="small">－ Smaller</button>
@@ -77,6 +81,37 @@ button:active{transform:scale(.96)}button.on{background:#ffb020;color:#231400;bo
 <button class="big" id="playBtn">▶ PLAY</button>
 <div class="row"><button id="menuWorlds">🌍 My Worlds</button><button id="menuHow">❓ How to play</button></div>
 </div>
+<script>
+/* Shell first: menu must work even if the 3D module is slow or fails.
+   Root-cause fix 2026-12-14: PLAY/demo handlers used to live at the very
+   end of the module importing three.js, so any import/WebGL failure left
+   a dead menu with no error shown. */
+(function(){
+ var $=function(id){return document.getElementById(id)};
+ function toast(msg,ms){var t=$("toast");if(!t)return;t.textContent=msg;t.style.display="block";
+  clearTimeout(t._h);t._h=setTimeout(function(){t.style.display="none"},ms||3200);}
+ var shell=window.__dreamShell={playing:false,ready:false,error:null,
+  demo:new URLSearchParams(location.search).get("demo")};
+ shell.toast=toast;
+ shell.play=function(){shell.playing=true;var m=$("menu");if(m)m.style.display="none";
+  if(shell.ready&&window.__dreamStart)window.__dreamStart();
+  else toast("🌌 Loading your world…",8000);};
+ $("playBtn").addEventListener("click",shell.play);
+ $("menuHow").addEventListener("click",function(){toast("Stick walks · drag looks · A jumps · B builds (cards + tap ground) · Y talk-to-build · X portals · Share packs your world into a link.",6000);});
+ $("menuWorlds").addEventListener("click",function(){
+  if(shell.ready&&window.__dreamWorlds)window.__dreamWorlds();
+  else toast("🌍 Worlds are still loading — one moment…",5000);});
+ window.addEventListener("error",function(e){
+  if(shell.ready)return; shell.error=(e&&e.message)||(e&&e.target&&e.target.src?"could not load "+e.target.src.split("/").pop():"load error");
+  toast("⚠️ The 3D world hit a snag loading ("+shell.error+"). Tap PLAY again or reload — your saved world is safe.",9000);},true);
+ window.addEventListener("unhandledrejection",function(e){
+  if(shell.ready)return; shell.error=String((e&&e.reason&&e.reason.message)||e.reason||"load error");
+  toast("⚠️ The 3D world hit a snag loading ("+shell.error+"). Reload to try again — your saved world is safe.",9000);});
+ if(shell.demo){shell.play();}
+ setTimeout(function(){if(!shell.ready&&!shell.error)
+  toast("⏳ Still loading the 3D world… if this stays, check your connection and reload.",9000);},12000);
+})();
+</script>
 <script type="module">
 import * as THREE from "./vendor/three.module.js";
 "use strict";
@@ -88,11 +123,12 @@ import * as THREE from "./vendor/three.module.js";
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 function seedRand(s){let x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-function groundH(x,z){const d=Math.hypot(x,z);const flat=clamp((d-16)/26,0,1);
- return (Math.sin(x*0.045)*Math.cos(z*0.04)*3.2+Math.sin(x*0.013+z*0.021)*5+Math.cos(z*0.11)*0.7)*flat;}
+function groundH(x,z){const d=Math.hypot(x,z);const flat=clamp((d-42)/48,0,1);
+ return (Math.sin(x*0.045)*Math.cos(z*0.04)*2.4+Math.sin(x*0.013+z*0.021)*3.6+Math.cos(z*0.11)*0.5)*flat;}
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,55,190);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,600);
-const renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});}
+catch(e){if(window.__dreamShell)window.__dreamShell.toast("⚠️ 3D could not start on this browser ("+e.message+"). Try reloading or another browser.",12000);throw e;}
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x3f7a3a,1.7));
 const sun=new THREE.DirectionalLight(0xfff2cc,2.4);sun.position.set(40,70,25);scene.add(sun);
@@ -106,9 +142,10 @@ function makeChunk(cx,cz){const g=new THREE.Group();const seg=16;
  const geo=new THREE.PlaneGeometry(CH,CH,seg,seg);geo.rotateX(-Math.PI/2);
  const pos=geo.attributes.position,cols=[];
  for(let i=0;i<pos.count;i++){const x=cx*CH+pos.getX(i),z=cz*CH+pos.getZ(i),h=groundH(x,z);pos.setY(i,h);
-  const c=h>4.5?[0.75,0.72,0.66]:h>1.8?[0.35,0.62,0.3]:[0.24,0.55,0.27];cols.push(...c);}
+  const c=h>5.2?[0.62,0.64,0.6]:h>2.2?[0.3,0.62,0.32]:h>0.4?[0.22,0.6,0.3]:[0.18,0.56,0.28];cols.push(...c);}
  geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3));geo.computeVertexNormals();
- g.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true})));
+ const groundMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true}));
+ groundMesh.position.set(cx*CH,0,cz*CH);g.add(groundMesh); /* chunk offset: heights sampled at world x/z, mesh must sit at cx,cz */
  for(let i=0;i<9;i++){const r1=seedRand(cx*91+cz*57+i*13),r2=seedRand(cx*31-cz*71+i*29);
   const x=cx*CH+(r1-0.5)*CH,z=cz*CH+(r2-0.5)*CH;if(Math.hypot(x,z)<13)continue;const y=groundH(x,z);
   if(r1>0.35){const t=new THREE.Group();const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,1.8,6),trunkM);tr.position.y=0.9;
@@ -132,7 +169,7 @@ const player=new THREE.Group();let pArmL,pArmR,pLegL,pLegR;
  pArmL=limb(-0.58,1.55,shirt);pArmR=limb(0.58,1.55,shirt);pLegL=limb(-0.22,0.72,pants);pLegR=limb(0.22,0.72,pants);
  const blob=new THREE.Mesh(new THREE.CircleGeometry(0.65,20),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.28}));
  blob.rotation.x=-Math.PI/2;blob.position.y=0.03;player.add(body,head,cap,blob);scene.add(player);})();
-let px=0,pz=8,py=0,vy=0,yaw=Math.PI,pitch=0.42,walkT=0,coins=0,playing=false;
+let px=0,pz=9,py=0,vy=0,yaw=Math.PI,pitch=0.40,walkT=0,coins=0,playing=false;
 
 /* ---- world rows: one row per object, one behavior per object (Spawn pattern) ---- */
 const CATALOG={
@@ -202,10 +239,10 @@ function loadInitial(){const m=location.hash.match(/world=([A-Za-z0-9\-_]+)/);
  try{const s=localStorage.getItem("dream_world_autosave");if(s){world=JSON.parse(s);rebuildAll();return;}}catch(e){}
  starterWorld();}
 function starterWorld(){world={name:"My Dream World",room:"main",sky:"day",objects:[]};uid=1;
- addObject("house",-7,-6);addObject("tree",-11,-2);addObject("tree",9,-9);addObject("fountain",0,-13);
- addObject("lamp",-4,-11);addObject("lamp",4,-11);addObject("sign",2,3,{ry:-0.4});
- addObject("portal",11,2,{place:"sky"});addObject("portal",-11,4,{place:"arena"});
- addObject("coin",0,-6);addObject("coin",3,-9);addObject("bot",5,-4);save();}
+ addObject("house",-5.5,-4);addObject("tree",-8,0);addObject("tree",7,-7);addObject("fountain",0,-10);
+ addObject("lamp",-3,-7);addObject("lamp",3,-7);addObject("sign",2,3,{ry:-0.4});
+ addObject("portal",8,1,{place:"sky"});addObject("portal",-8,3,{place:"arena"});
+ addObject("coin",0,-2);addObject("coin",2,-5);addObject("bot",4,-2);save();}
 function applySky(){const night=world.sky==="night",sunset=world.sky==="sunset";
  scene.background.set(night?0x0b1026:sunset?0xff9a5c:0x87ceeb);scene.fog.color.copy(scene.background);
  sun.intensity=night?0.5:2.4;sun.color.set(sunset?0xffb37a:0xfff2cc);}
@@ -322,7 +359,7 @@ function showWorlds(){const list=myWorlds();
   rebuildAll();save();$("sheet").classList.remove("open");toast("▶ "+world.name);});
  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const l=myWorlds();l.splice(+b.dataset.del,1);
   localStorage.setItem("dream_my_worlds",JSON.stringify(l));showWorlds();});}
-$("worldsBtn").onclick=showWorlds;$("menuWorlds").onclick=showWorlds;
+$("worldsBtn").onclick=showWorlds; /* menuWorlds handled by shell -> __dreamWorlds */
 function toYAML(){let y="# Dream Infinite World — one row per object, one behavior per object\n";
  y+=`name: ${world.name}\nroom: ${world.room}\nsky: ${world.sky}\nobjects:\n`;
  world.objects.forEach(o=>{y+=`  - {id: ${o.id}, type: ${o.type}, x: ${o.x}, y: ${o.y}, z: ${o.z}, ry: ${(+o.ry).toFixed(2)}, scale: ${(+o.s).toFixed(2)}, color: "#${(o.color||0xffffff).toString(16).padStart(6,"0")}", behavior: ${o.behavior}${o.place?", place: "+o.place:""}}\n`;});
@@ -428,21 +465,215 @@ function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)
     coins++;removeObject(row);toast("🪙 Coin! "+coins+" collected.");updateHud();}
    if(m.userData.spinPart)m.userData.spinPart.rotation.z+=dt*2;}
   if(selected)selRing.position.set(selected.x,(selected.y||0)+0.12,selected.z);
-  const cd=15;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*cd,py+3+Math.sin(pitch)*cd,pz-Math.cos(yaw)*Math.cos(pitch)*cd);
-  camera.lookAt(px,py+2.2,pz);
   mapT+=dt;if(mapT>0.25){mapT=0;drawMap();}}
+ const cd=16.5;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*cd,py+2.6+Math.sin(pitch)*cd,pz-Math.cos(yaw)*Math.cos(pitch)*cd);
+ camera.lookAt(px,py+1.7,pz-2);
  renderer.render(scene,camera);}
-$("playBtn").onclick=()=>{$("menu").style.display="none";playing=true;toast("🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
-$("menuHow").onclick=()=>toast("Stick walks · drag looks · A jumps · B builds (cards + tap ground) · Y talk-to-build · X portals · Share packs your world into a link.",6000);
-loadInitial();updateChunks(0,8);player.position.set(px,groundH(px,pz),pz);py=groundH(px,pz);updateHud();
+window.__dreamStart=()=>{playing=true;$("menu").style.display="none";toast("🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
+window.__dreamWorlds=showWorlds;
+if(window.__dreamShell){window.__dreamShell.ready=true;
+ if(window.__dreamShell.playing)playing=true;}
+loadInitial();updateChunks(px,pz);player.scale.setScalar(1.18);player.rotation.y=Math.PI;player.position.set(px,groundH(px,pz),pz);py=groundH(px,pz);updateHud();
 requestAnimationFrame(tick);
+
+/* ---- ALL-PARTS expansion 2026-12-14: feed/publish/remix, bricks, asset
+   maker, internet room (Trystero, free/static), economy, HUD editor,
+   agent team. Every Spawn/open-builder part gets a wired equivalent or a
+   named substitute in SELF_BUILDING.md — no cherry-picking. ---- */
+let fuel=100; const agentLog=[];
+function spendFuel(n){if(fuel<n){toast("⛽ Out of build fuel — it refills as you play. (Spawn charges for this; here it is free.)");return false;}
+ fuel-=n;updateHud();return true;}
+setInterval(()=>{fuel=Math.min(100,fuel+2);},4000);
+const _updateHud=updateHud;
+updateHud=function(){_updateHud();$("coins").textContent+="  ·  ⛽ "+Math.floor(fuel);};
+/* publish shelf / discovery feed: starter worlds + your published shelf */
+const STARTERS=[
+ {name:"🏰 Castle Kingdom",likes:128,build:()=>talkBuild("build a castle")},
+ {name:"🏡 Cozy Village",likes:96,build:()=>talkBuild("make a village")},
+ {name:"🏟 Fight Arena",likes:87,build:()=>talkBuild("fight arena")},
+ {name:"🌲 Deep Forest",likes:64,build:()=>talkBuild("forest")},
+ {name:"🎉 Party Plaza",likes:73,build:()=>{talkBuild("make it night");talkBuild("party plaza");}},
+ {name:"🏎 Stunt Track",likes:58,build:()=>talkBuild("race track")}];
+function published(){try{return JSON.parse(localStorage.getItem("dream_published")||"[]")}catch(e){return[]}}
+function showFeed(){const pub=published();
+ showSheet(`<div class="row"><b style="font-size:20px">🌐 World Feed</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="pubBtn">🚀 Publish this world</button><button id="remixBtn">🔀 Remix this world</button></div>
+ <p>Discover worlds, play them, remix them into your own. Publishing puts your world on this shelf and packs it into a share link anyone can open — no account, no server.</p>
+ <h3>⭐ Starter worlds</h3>`+
+ STARTERS.map((w,i)=>`<div class="worldcard"><span><b>${w.name}</b><br>❤️ ${w.likes}</span>
+ <span><button data-starter="${i}">▶ Play</button> <button data-remix-starter="${i}">🔀 Remix</button></span></div>`).join("")+
+ `<h3>🚀 Your published shelf</h3>`+
+ (pub.length?pub.map((w,i)=>`<div class="worldcard"><span><b>${w.name}</b><br>${w.objects.length} pieces · ❤️ ${w.likes||0} · ▶ ${w.plays||0} plays</span>
+ <span><button data-pub="${i}">▶ Play</button> <button data-like="${i}">❤️</button></span></div>`).join("")
+ :"<p>Nothing published yet — build something and press Publish.</p>"));
+ $("pubBtn").onclick=()=>{const l=published();const copy=JSON.parse(JSON.stringify(world));
+  copy.likes=0;copy.plays=0;l.unshift(copy);localStorage.setItem("dream_published",JSON.stringify(l.slice(0,24)));
+  save();showFeed();toast("🚀 Published “"+world.name+"” to your shelf! Share link is in the address bar.");};
+ $("remixBtn").onclick=()=>{world=JSON.parse(JSON.stringify(world));world.name=world.name+" (Remix)";
+  world.objects.forEach(o=>o.id=uid++);rebuildAll();save();$("sheet").classList.remove("open");
+  toast("🔀 Remixed! This copy is yours to rebuild.");};
+ document.querySelectorAll("[data-starter]").forEach(b=>b.onclick=()=>{starterWorld();STARTERS[+b.dataset.starter].build();
+  $("sheet").classList.remove("open");});
+ document.querySelectorAll("[data-remix-starter]").forEach(b=>b.onclick=()=>{starterWorld();STARTERS[+b.dataset.remixStarter].build();
+  world.name=STARTERS[+b.dataset.remixStarter].name+" (Remix)";save();$("sheet").classList.remove("open");
+  toast("🔀 Remixed "+world.name+" — make it yours!");});
+ document.querySelectorAll("[data-pub]").forEach(b=>b.onclick=()=>{const l=published();const w=l[+b.dataset.pub];
+  w.plays=(w.plays||0)+1;localStorage.setItem("dream_published",JSON.stringify(l));
+  world=JSON.parse(JSON.stringify(w));rebuildAll();save();$("sheet").classList.remove("open");toast("▶ "+world.name);});
+ document.querySelectorAll("[data-like]").forEach(b=>b.onclick=()=>{const l=published();l[+b.dataset.like].likes=(l[+b.dataset.like].likes||0)+1;
+  localStorage.setItem("dream_published",JSON.stringify(l));showFeed();});}
+$("feedBtn").onclick=showFeed;
+/* behavior bricks: condition -> action rows (GDevelop/Spawn script equivalent) */
+function showBricks(){showSheet(`<div class="row"><b style="font-size:20px">🧩 Behavior Bricks</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Pick a piece in Build mode, then stack bricks: <b>WHEN</b> something happens, <b>THEN</b> it acts.
+ ${selected?"Picked: <b>"+CATALOG[selected.type].name+"</b>":"<b>Nothing picked yet</b> — bricks will apply to the next piece you pick."}</p>`+
+ [["👋 When touched","collect","collect coins / get picked up"],
+  ["🌀 Always spin","spin","turn forever"],["🎈 Always bob","bob","float up and down"],
+  ["🚶 Patrol around","patrol","wander its home spot"],["🏀 Bounce","bounce","hop forever"],
+  ["✨ Glow pulse","glow","breathe with light"],["🌀 Portal door","portal","step through with X"],
+  ["🧱 Stand still","still","just be scenery"]]
+ .map(b=>`<div class="worldcard"><span><b>${b[0]}</b><br>${b[2]}</span><button data-brick="${b[1]}">Add brick</button></div>`).join("")+
+ `<p>Want words instead? The 📄 World file is the script editor: one row per piece, edit and Load, world rebuilds live.</p>`);
+ document.querySelectorAll("[data-brick]").forEach(b=>b.onclick=()=>{
+  if(!selected)return toast("Pick a piece first (Build mode, tap it), then add bricks.");
+  selected.behavior=b.dataset.brick;select(selected);save();
+  toast("🧩 Brick added: "+CATALOG[selected.type].name+" → "+b.dataset.brick);showBricks();});}
+$("brickBtn").onclick=showBricks;
+/* asset maker: procedural custom assets, saved as your own cards */
+function customAssets(){try{return JSON.parse(localStorage.getItem("dream_custom_assets")||"[]")}catch(e){return[]}}
+function showAssetMaker(){showSheet(`<div class="row"><b style="font-size:20px">🎨 Make an Asset</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Spawn generates assets with AI credits. Here the asset maker is free and instant: pick a shape, a color and a size, name it, and it becomes your own build card.</p>
+ <div class="row"><input id="assetName" placeholder="Name your asset" style="font-size:17px;padding:10px;border-radius:10px">
+ <select id="assetShape" style="font-size:17px;padding:10px;border-radius:10px">
+ <option value="house">🏠 House shape</option><option value="tower">🗼 Tower shape</option>
+ <option value="castle">🏰 Castle shape</option><option value="tree">🌲 Tree shape</option>
+ <option value="arena">🏟 Arena shape</option><option value="car">🚗 Car shape</option>
+ <option value="bot">🤖 Buddy shape</option><option value="rock">🪨 Rock shape</option></select>
+ <input type="color" id="assetColor" value="#8b5cf6" style="width:56px;height:44px">
+ <button id="makeAsset">✨ Make it + place it</button></div>
+ <h3>Your asset shelf</h3>`+
+ (customAssets().length?customAssets().map((a,i)=>`<div class="worldcard"><span><b>${a.name}</b><br>${a.shape}</span>
+ <button data-asset="${i}">🧱 Place</button></div>`).join(""):"<p>No custom assets yet.</p>"));
+ const place=a=>{const[fx,fz]=front(8);const r=addObject(a.shape,fx,fz,{color:a.color});select(r);
+  $("sheet").classList.remove("open");toast("🎨 Placed your asset: "+a.name);};
+ $("makeAsset").onclick=()=>{if(!spendFuel(5))return;
+  const a={name:$("assetName").value.trim()||"My Asset",shape:$("assetShape").value,
+   color:parseInt($("assetColor").value.slice(1),16)};
+  const l=customAssets();l.unshift(a);localStorage.setItem("dream_custom_assets",JSON.stringify(l.slice(0,24)));place(a);};
+ document.querySelectorAll("[data-asset]").forEach(b=>b.onclick=()=>place(customAssets()[+b.dataset.asset]));}
+$("assetBtn").onclick=showAssetMaker;
+/* internet room: Trystero (free serverless WebRTC) + same-device fallback */
+let roomPeers=0,roomSend=null;
+function showRoom(){showSheet(`<div class="row"><b style="font-size:20px">🏠 Room / Friends</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Same room code = same world, live. Friends on other devices join over the internet (free peer-to-peer, no server to pay for); tabs on this device sync instantly.</p>
+ <div class="row"><input id="roomCode" value="${world.room}" style="font-size:17px;padding:10px;border-radius:10px">
+ <button id="joinRoom">🌐 Join room</button><button id="sendWorld">📡 Send my world to room</button></div>
+ <p id="roomState">Room: <b>${world.room}</b> · Friends here: <b>${roomPeers}</b></p>
+ <div class="row"><input id="roomChat" placeholder="Say something to the room…" style="font-size:17px;padding:10px;border-radius:10px;flex:1">
+ <button id="sendChat">💬 Send</button></div><div id="chatLog"></div>`);
+ $("joinRoom").onclick=async()=>{world.room=$("roomCode").value.trim()||"main";save();
+  $("roomState").textContent="Joining room "+world.room+"…";
+  try{const {joinRoom}=await import("https://esm.run/trystero/nostr");
+   const room=joinRoom({appId:"dream-infinite-world"},world.room);
+   const [sendWorld,getWorld]=room.makeAction("world");const [sendChat,getChat]=room.makeAction("chat");
+   roomSend={sendWorld,sendChat};
+   room.onPeerJoin(id=>{roomPeers++;$("roomState").innerHTML="Room: <b>"+world.room+"</b> · Friends here: <b>"+roomPeers+"</b>";
+    toast("👋 A friend joined your room!");sendWorld(world);});
+   room.onPeerLeave(()=>{roomPeers=Math.max(0,roomPeers-1);});
+   getWorld(w=>{if(w&&w.objects){world=w;rebuildAll();toast("🌐 Room world updated live — no reload!");}});
+   getChat(m=>{const d=document.createElement("div");d.textContent="💬 "+m;$("chatLog").appendChild(d);});
+   $("roomState").innerHTML="Room: <b>"+world.room+"</b> · Friends here: <b>"+roomPeers+"</b> · waiting for friends…";
+   toast("🌐 In room “"+world.room+"” — share the code with a friend.");}
+  catch(e){$("roomState").textContent="Internet room could not start ("+e.message+"). Same-device tabs still sync live.";
+   toast("⚠️ Internet room unavailable right now — same-device sync still works.",6000);}};
+ $("sendWorld").onclick=()=>{if(roomSend){roomSend.sendWorld(world);toast("📡 World sent to the room!");}
+  else toast("Join the room first, then send.");};
+ $("sendChat").onclick=()=>{const m=$("roomChat").value.trim();if(!m)return;$("roomChat").value="";
+  const d=document.createElement("div");d.textContent="💬 You: "+m;$("chatLog").appendChild(d);
+  if(roomSend)roomSend.sendChat(m);};}
+$("roomBtn").onclick=showRoom;
+/* economy: coins, shop, creator ledger (free/local substitute for payouts) */
+function showShop(){const pub=published();const earned=pub.reduce((a,w)=>a+(w.likes||0)*2+(w.plays||0),0);
+ showSheet(`<div class="row"><b style="font-size:20px">💰 Coins &amp; Shop</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>🪙 Coins: <b>${coins}</b> · ⛽ Build fuel: <b>${Math.floor(fuel)}/100</b> (refills free)<br>
+ Creator ledger: your published worlds earned <b>${earned} coins</b> from likes and plays.
+ Spawn splits real money with creators; a static free game cannot pay out — this ledger is the honest local equivalent, ready to wire to a real payout rail later.</p>`+
+ [["⛽ Refill fuel now",10,()=>{fuel=100;}],["🪙 Coin fountain (10 coins to collect)",5,()=>{const[fx,fz]=front(8);ringOf("coin",10,6,fx,fz);}],
+  ["🏰 Castle kit",20,()=>talkBuild("build a castle")],["🌲 Forest kit",15,()=>talkBuild("forest")]]
+ .map((it,i)=>`<div class="worldcard"><span><b>${it[0]}</b><br>${it[1]} coins</span><button data-shop="${i}">Buy</button></div>`).join(""));
+ const items=[()=>{fuel=100;},()=>{const[fx,fz]=front(8);ringOf("coin",10,6,fx,fz);},
+  ()=>talkBuild("build a castle"),()=>talkBuild("forest")];const prices=[10,5,20,15];
+ document.querySelectorAll("[data-shop]").forEach(b=>b.onclick=()=>{const i=+b.dataset.shop;
+  if(coins<prices[i])return toast("Need "+prices[i]+" coins — collect 🪙 coins in the world first!");
+  coins-=prices[i];items[i]();updateHud();save();showShop();toast("💰 Bought it!");});}
+$("shopBtn").onclick=showShop;
+/* HUD editor */
+function showHud(){showSheet(`<div class="row"><b style="font-size:20px">🖼 HUD Editor</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>Your game's screen, your way — like Spawn's HUD rows.</p>
+ <div class="row"><input id="hudTitle" value="${world.name}" style="font-size:17px;padding:10px;border-radius:10px">
+ <button id="hudRename">✏️ Rename world</button></div>
+ <div class="row" style="margin-top:10px">
+ <button data-hud="map">🗺 Minimap on/off</button><button data-hud="top">🏷 Top bar on/off</button>
+ <button data-hud="joy">🕹 Stick on/off</button><button data-hud="btns">🎮 Buttons on/off</button></div>`);
+ $("hudRename").onclick=()=>{world.name=$("hudTitle").value.trim()||world.name;
+  $("title").textContent="🌌 "+world.name;save();toast("✏️ World renamed: "+world.name);};
+ document.querySelectorAll("[data-hud]").forEach(b=>b.onclick=()=>{const el=$(b.dataset.hud);
+  el.style.display=el.style.display==="none"?"":"none";});}
+$("hudBtn").onclick=showHud;
+/* agent team: named sub-agents, each with a job, log you can read */
+const AGENTS=[["🧱 Builder","structures"],["🎨 Decorator","paths, lamps, trees"],["🧭 Guide","portals, coins, buddies"]];
+function showAgents(){showSheet(`<div class="row"><b style="font-size:20px">🤖 Agent Team</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button>
+ <button id="runAgents">▶ Team, build!</button></div>
+ <p>Spawn's agent has sub-agents. Yours too — each one builds its specialty and logs what it did. Free and offline.</p>`+
+ AGENTS.map(a=>`<div class="worldcard"><span><b>${a[0]}</b><br>${a[1]}</span></div>`).join("")+
+ `<h3>📋 Team log</h3>`+(agentLog.length?agentLog.slice(-8).map(l=>`<div>${l}</div>`).join(""):"<p>No builds yet.</p>"));
+ $("runAgents").onclick=()=>{if(!spendFuel(9))return;
+  const before=world.objects.length;
+  const jobs=[()=>{const[fx,fz]=front(13);addObject("tower",fx,fz);return "🧱 Builder raised a lookout tower";},
+   ()=>{for(let i=0;i<4;i++)addObject("lamp",px+Math.sin(yaw)*(6+i*6),pz+Math.cos(yaw)*(6+i*6));return "🎨 Decorator lit a lamp path";},
+   ()=>{for(let i=0;i<5;i++)addObject("coin",px+Math.sin(yaw+i*0.35)*(6+i*4),pz+Math.cos(yaw+i*0.35)*(6+i*4));
+    addObject("bot",px+4,pz+3);return "🧭 Guide laid a coin trail and brought a buddy";}];
+  jobs.forEach(j=>agentLog.push(j()));save();updateHud();showAgents();
+  toast("🤖 Team built "+(world.objects.length-before)+" pieces!");};}
+$("agentBtn").onclick=showAgents;
+
+
+/* undo snapshots + download + outliner (all-parts quick wins) */
+const undoStack=[];
+function snapshot(){undoStack.push(JSON.stringify(world));if(undoStack.length>30)undoStack.shift();}
+const _talkBuild=talkBuild; talkBuild=function(q){snapshot();return _talkBuild(q);};
+const _dreamBuild=dreamBuild; dreamBuild=function(){snapshot();return _dreamBuild();};
+$("undoBtn").onclick=()=>{const prev=undoStack.pop();if(!prev)return toast("Nothing to undo yet.");
+ world=JSON.parse(prev);rebuildAll();save();toast("↩ Undone — world back to "+world.objects.length+" pieces.");};
+$("dlBtn").onclick=()=>{save();const html="<!DOCTYPE html>\n"+document.documentElement.outerHTML;
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([html],{type:"text/html"}));
+ a.download="dream-infinite-world.html";a.click();
+ toast("⬇ Downloaded! This one file is the whole game — open it anywhere, no account. (3D library loads from beside it / online.)");};
+$("listBtn").onclick=()=>{showSheet(`<div class="row"><b style="font-size:20px">🌳 World list</b>
+ <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
+ <p>${world.objects.length} pieces. Tap one to pick it, then drag / turn / paint / brick it.</p>`+
+ world.objects.map((o,i)=>`<div class="worldcard"><span><b>${CATALOG[o.type]?CATALOG[o.type].name:o.type}</b> · ${o.behavior}<br>x ${o.x}, z ${o.z}</span>
+ <span><button data-pick="${i}">Pick</button> <button data-delrow="${i}">🗑</button></span></div>`).join(""));
+ document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{select(world.objects[+b.dataset.pick]);
+  $("sheet").classList.remove("open");if(!buildMode)$("B").click();
+  toast("Picked "+CATALOG[world.objects[+b.dataset.pick].type].name);});
+ document.querySelectorAll("[data-delrow]").forEach(b=>b.onclick=()=>{snapshot();
+  removeObject(world.objects[+b.dataset.delrow]);$("listBtn").click();});};
+
 /* proof hooks + room sync (same-device tabs; room state is multiplayer-ready) */
 try{const bc=new BroadcastChannel("dream-world-"+world.room);
  bc.onmessage=e=>{if(e.data&&e.data.objects){world=e.data;rebuildAll();toast("🌐 Room updated live — no reload!");}};
  setInterval(()=>{if(playing)bc.postMessage(world);},4000);}catch(e){}
 window.DREAM={talkBuild,dreamBuild,addObject,world:()=>world,state:()=>({objects:world.objects.length,coins,px,pz,sky:world.sky}),
  shareHash:()=>"#world="+pack(world),yaml:toYAML,play:()=>$("playBtn").click(),
- build:()=>{if(!buildMode)$("B").click();},place:(type,x,z)=>addObject(type,x,z)};
+ build:()=>{if(!buildMode)$("B").click();},place:(type,x,z)=>addObject(type,x,z),feed:showFeed,bricks:showBricks,assets:showAssetMaker,room:showRoom,shop:showShop,hud:showHud,agents:showAgents};
 const demo=new URLSearchParams(location.search).get("demo");
 if(demo){$("playBtn").click();
  if(demo==="build"){setTimeout(()=>{window.DREAM.build();addObject("castle",-4,-18);addObject("tree",6,-16);addObject("lamp",0,-12);select(world.objects[world.objects.length-3]);},600);}
