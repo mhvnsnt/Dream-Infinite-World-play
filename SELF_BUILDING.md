@@ -253,3 +253,33 @@ talk castle, room sheet, 0 errors). Proof: proof-tools/proof-degraded.cjs.
 
 ## Self-healing 3D (2026-12-14 night, boss: "Why is 3d off and why is it not fixing it?")
 3D failure is never a user-facing state. Silent ladder: full attrs → no-AA → low-power/DPR1 → small buffer → tiny buffer, fresh canvas per attempt, failIfMajorPerformanceCaveat:false, contextlost auto-recreate with backoff, quiet 2D only as last resort with background retry every 12s and automatic swap back to 3D. Context freed on pagehide (cloud browser rendered once then failed = context exhaustion across retained tabs). Audit: exactly one WebGL context in the game; covers/screenshots reuse the main renderer. Proven local Chrome: normal 3D, forced context loss recovers, 3 failed attempts recover down ladder, all-fail quiet 2D then auto-back-to-3D, 0 page errors.
+
+## WebGPU rung + polished 2D game view (2026-12-14 night, boss standard)
+Spawn/open builders never show a broken state, so neither do we. When the
+whole WebGL ladder fails, the game now tries WebGPU before any 2D:
+three.js r160 WebGPURenderer bundled with esbuild from
+examples/jsm/renderers/webgpu against our exact vendored three.module.js
+(vendor/three.webgpu.js, 303,750 B, MIT; lazy-loaded only on WebGL
+failure, so normal play never downloads it). Same scene/materials/fog/
+points/GLB meshes — the game's renderer surface is only
+render/setSize/setPixelRatio/domElement/dispose, all guarded, render
+throws drop back into recovery. No navigator.gpu / no adapter / module
+missing fall through quietly (never constructs the renderer's internal
+WebGL2 backend). Final fallback is a real 2.5D top-down game view, not a
+debug map: terrain tiles with water/sand/paths, grass and flowers,
+deterministic forest/rock scatter (same formula as 3D chunks), every
+piece a recognizable sprite with shadow (house/castle/tower/tree/wall/
+bridge/ramp/arena/portal/lamp/fountain/rock/coin/bot/car/sign/block/
+platform/model/picture), animated player in avatar colors, bob/bounce/
+coin-spin/portal-pulse/fountain spray, day/sunset/night tint with stars
+and lamp glow, rain/snow/fog. No "3D is off" card, no "bringing 3D
+back" pill; background retry (WebGL ladder, then WebGPU) every 12s swaps
+back silently. Pointer input is delegated so canvas swaps never lose
+drag/place, and tap-to-place/select/drag map correctly in the 2D view.
+Proof: proof-tools/proof-webgpu-2d.cjs (normal 3D regression; WebGL
+forced-fail → WebGPU rung attempted; both forced-fail → polished 2D with
+talk/build/room working; silent swap back to 3D; 0 page errors).
+Honest limit: this VM's headless Chrome exposes navigator.gpu but no
+adapter (no Dawn), so a completed WebGPU render is not proven here —
+the rung, guards and fall-through are; real Chrome/Android with WebGPU
+takes the rung before 2D.
