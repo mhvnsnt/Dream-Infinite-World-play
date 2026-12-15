@@ -127,28 +127,86 @@ function groundH(x,z){const d=Math.hypot(x,z);const flat=clamp((d-42)/48,0,1);
  return (Math.sin(x*0.045)*Math.cos(z*0.04)*2.4+Math.sin(x*0.013+z*0.021)*3.6+Math.cos(z*0.11)*0.5)*flat;}
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,55,190);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,600);
-/* Degraded mode: WebGL failure must degrade, not die. Root cause of the
-   2026-12-14 cloud-browser failure: this catch used to rethrow, killing the
-   whole module before any sheet/room/talk wiring ran — menu dismissed, HUD
-   live, snag toast, but no Room sheet and no route statuses. Now: no
-   renderer -> 2D top-down fallback view, and every system below (sheets,
-   room chain, talk/build, share/YAML) still wires and works. */
-let renderer=null,degraded=false,degradedWhy="";
+/* Self-healing 3D (boss 2026-12-14: "Why is 3d off and why is it not
+   fixing it? Spawn doesn't do that"). 3D failure is never a user-facing
+   state: silent ladder of context attributes, fresh canvas per attempt,
+   contextlost auto-restore/recreate with backoff, background retry while
+   in last-resort 2D, automatic swap back to 3D. Audit: the game creates
+   exactly ONE WebGL context (covers/screenshots reuse the main renderer,
+   minimap/planner/fallback are 2D). Cloud browser rendered once then
+   failed = context exhaustion across retained tabs / GPU limits, so we
+   also free our context on pagehide and cap DPR. */
+let renderer=null,degraded=false,degradedWhy="",glLog=[],glSimFail=0,glRecovering=false,glRetryTimer=null;
+function glNote(m){glLog.push(m);if(glLog.length>40)glLog.shift();}
 function showFallback(){if($("fallback2d"))return;
  const d=document.createElement("div");d.id="fallback2d";
  d.style.cssText="position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,#7dd3fc,#4ade80 55%,#22c55e)";
  d.innerHTML='<canvas id="fallbackCv" style="position:absolute;inset:0;width:100%;height:100%"></canvas>'
-  +'<div style="position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(560px,92vw);background:rgba(8,14,34,.88);border:2px solid #ffb020;border-radius:18px;padding:12px 16px;text-align:center;font-weight:800">'
-  +'🗺 3D is off on this browser — 2D map mode.<br><span style="font-weight:600">Building, talk-to-build, rooms and sharing still work. Reload or try another browser for full 3D.</span></div>';
+  +'<div style="position:absolute;bottom:118px;left:50%;transform:translateX(-50%);background:rgba(8,14,34,.72);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;color:#fff;white-space:nowrap">✨ Bringing 3D back…</div>';
  document.body.appendChild(d);}
-function enterDegraded(why){if(degraded)return;degraded=true;degradedWhy=String(why||"WebGL unavailable");
- renderer=null;showFallback();
- if(window.__dreamShell)window.__dreamShell.toast("🗺 3D could not start ("+degradedWhy+") — 2D map mode: building, talk and rooms still work.",12000);}
-try{renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});}
-catch(e){enterDegraded(e&&e.message);}
-if(renderer){renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
- $("c").addEventListener("webglcontextlost",e=>{e.preventDefault();enterDegraded("graphics context lost");});}
+function enterDegraded(why){degradedWhy=String(why||"WebGL unavailable");
+ if(!degraded){degraded=true;showFallback();glNote("2d-last-resort: "+degradedWhy);}
+ scheduleGlRetry();}
+function exitDegraded(){if(!degraded)return;degraded=false;degradedWhy="";
+ const d=$("fallback2d");if(d)d.remove();glNote("3d-restored");}
+function freshCanvas(){const old=$("c");const cv=document.createElement("canvas");cv.id="c";
+ if(old){try{const gl=old.getContext("webgl2")||old.getContext("webgl");
+   const ext=gl&&gl.getExtension("WEBGL_lose_context");if(ext)ext.loseContext();}catch(e){}
+  old.replaceWith(cv);}else document.body.prepend(cv);
+ cv.addEventListener("webglcontextlost",e=>{e.preventDefault();glNote("contextlost");
+  if(renderer){const r=renderer;renderer=null;try{r.dispose();}catch(_){}}
+  recover3D("context lost");});
+ cv.addEventListener("webglcontextrestored",()=>glNote("contextrestored-event"));
+ return cv;}
+const GL_LADDER=[
+ {label:"full",antialias:true,powerPreference:"high-performance",dpr:Math.min(devicePixelRatio||1,2),scale:1},
+ {label:"no-aa",antialias:false,powerPreference:"default",dpr:Math.min(devicePixelRatio||1,1.5),scale:1},
+ {label:"low-power",antialias:false,powerPreference:"low-power",dpr:1,scale:1,stencil:false},
+ {label:"small-buffer",antialias:false,powerPreference:"low-power",dpr:1,scale:0.66,stencil:false,depth:true,alpha:false},
+ {label:"tiny-buffer",antialias:false,powerPreference:"default",dpr:0.75,scale:0.5,stencil:false,depth:true,alpha:false}];
+function tryCreateRenderer(){for(const step of GL_LADDER){
+  try{if(glSimFail>0){glSimFail--;throw new Error("simulated context failure ("+step.label+")");}
+   const cv=freshCanvas();
+   const r=new THREE.WebGLRenderer({canvas:cv,antialias:step.antialias,
+    powerPreference:step.powerPreference,stencil:step.stencil!==false,
+    depth:true,alpha:step.alpha!==false,failIfMajorPerformanceCaveat:false,
+    preserveDrawingBuffer:false});
+   const gl=r.getContext();
+   if(!gl||gl.isContextLost())throw new Error("context lost at creation");
+   gl.clearColor(0.53,0.81,0.92,1);gl.clear(gl.COLOR_BUFFER_BIT);
+   if(gl.getError()!==gl.NO_ERROR)throw new Error("gl error at creation");
+   r.setPixelRatio(step.dpr);
+   r.setSize(Math.max(2,innerWidth*step.scale),Math.max(2,innerHeight*step.scale),false);
+   cv.style.width="100%";cv.style.height="100%";
+   glNote("3d-ok:"+step.label);return r;
+  }catch(e){glNote("fail:"+step.label+":"+(e&&e.message));}}
+ return null;}
+function refreshSceneForNewContext(){try{scene.traverse(o=>{
+  if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
+   for(const m of ms){m.needsUpdate=true;
+    for(const k in m)if(m[k]&&m[k].isTexture)m[k].needsUpdate=true;}}});}catch(e){}
+ try{for(const [k,g] of chunks){scene.remove(g);}chunks.clear();}catch(e){}}
+function recover3D(why){if(glRecovering||renderer)return;glRecovering=true;enterDegraded(why);
+ const delays=[300,800,1600,3200,6000];let i=0;
+ const attempt=()=>{if(renderer){glRecovering=false;return;}
+  const r=tryCreateRenderer();
+  if(r){renderer=r;refreshSceneForNewContext();exitDegraded();glRecovering=false;return;}
+  if(i<delays.length){setTimeout(attempt,delays[i++]);}
+  else{glRecovering=false;enterDegraded(why);}};
+ attempt();}
+function scheduleGlRetry(){if(glRetryTimer)return;
+ glRetryTimer=setInterval(()=>{if(!degraded||renderer||document.hidden)return;
+  glNote("background-retry");recover3D(degradedWhy);},12000);}
+renderer=tryCreateRenderer();
+if(!renderer){recover3D("initial context creation failed");}
+addEventListener("pagehide",()=>{try{const cv=$("c");const gl=cv&&(cv.getContext("webgl2")||cv.getContext("webgl"));
+ const ext=gl&&gl.getExtension("WEBGL_lose_context");if(ext)ext.loseContext();}catch(e){}});
+addEventListener("pageshow",e=>{if(e.persisted&&!renderer)recover3D("pageshow restore");});
 window.__dreamDegraded=()=>degraded;
+window.__dreamGL=()=>({degraded,why:degradedWhy,log:glLog.slice(),hasRenderer:!!renderer});
+window.__dreamSimFail=n=>{glSimFail=n|0;};
+window.__dreamForceContextLoss=()=>{const cv=$("c");const gl=cv&&(cv.getContext("webgl2")||cv.getContext("webgl"));
+ const ext=gl&&gl.getExtension("WEBGL_lose_context");if(ext){ext.loseContext();return true;}return false;};
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x3f7a3a,1.7));
 const sun=new THREE.DirectionalLight(0xfff2cc,2.4);sun.position.set(40,70,25);scene.add(sun);
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(renderer)renderer.setSize(innerWidth,innerHeight)});
@@ -509,7 +567,7 @@ function drawFallback(){const cv=$("fallbackCv");if(!cv)return;
  g.fillStyle="#ffb020";g.beginPath();g.arc(cx,cy-4,6,0,7);g.fill();
  g.fillStyle="#0b1226";g.font="900 13px system-ui";g.textAlign="center";
  g.fillText("YOU",cx,cy+26);}
-window.__dreamStart=()=>{playing=true;$("menu").style.display="none";toast(degraded?"🗺 2D map mode — B builds. Y talks. Rooms and sharing still work.":"🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
+window.__dreamStart=()=>{playing=true;$("menu").style.display="none";toast(degraded?"✨ B builds. Y talks. X uses portals.":"🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
 window.__dreamWorlds=showWorlds;
 if(window.__dreamShell){window.__dreamShell.ready=true;
  if(window.__dreamShell.playing)playing=true;}

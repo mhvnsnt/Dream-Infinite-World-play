@@ -250,3 +250,6 @@ degrades the same way. Proven in real Chrome with WebGL forced to fail
 (?demo=room: sheet + route statuses/log, talk castle 12→24, build cards,
 share/YAML, 0 page errors) plus normal-WebGL regression (meadow/player,
 talk castle, room sheet, 0 errors). Proof: proof-tools/proof-degraded.cjs.
+
+## Self-healing 3D (2026-12-14 night, boss: "Why is 3d off and why is it not fixing it?")
+3D failure is never a user-facing state. Silent ladder: full attrs → no-AA → low-power/DPR1 → small buffer → tiny buffer, fresh canvas per attempt, failIfMajorPerformanceCaveat:false, contextlost auto-recreate with backoff, quiet 2D only as last resort with background retry every 12s and automatic swap back to 3D. Context freed on pagehide (cloud browser rendered once then failed = context exhaustion across retained tabs). Audit: exactly one WebGL context in the game; covers/screenshots reuse the main renderer. Proven local Chrome: normal 3D, forced context loss recovers, 3 failed attempts recover down ladder, all-fail quiet 2D then auto-back-to-3D, 0 page errors.
