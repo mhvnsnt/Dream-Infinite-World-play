@@ -174,18 +174,31 @@ snap grid, bindings — bound pieces travel together; pattern only, no
 SDK embedded); ✏️ editor depth (syntax highlight with unknown-word
 marking, Tab autocomplete of brick words, find/replace, line errors —
 CodeMirror-pattern rebuilt ours, no foreign editor embedded);
-🌐 internet co-build op channel (Trystero with named nostr relays +
-PeerJS host/guest fallback; ops + presence cursors travel peer-to-peer,
-connection log in 🏠 Room). Talk grammar: crates/physics, zip, playbook,
+🌐 internet second-player fallback chain (boss 2026-12-14: wire the
+fallback routes in): Route 1 Trystero MQTT, Route 2 PeerJS public
+broker with deterministic room-code host ID (dream-iw-<room>),
+Route 3 Trystero torrent trackers, Route 4 Trystero nostr relays,
+Route 5 same-device tabs — staggered start, whichever finds a friend
+first carries ops + presence cursors + chat + send-world; hello
+actor-ID dedupe so multi-route friends count/merge once; route status
+list + connection log in 🏠 Room; all libraries vendored MIT
+(vendor/trystero-mqtt.js, vendor/peerjs.min.js,
+vendor/trystero-torrent.js, vendor/trystero-nostr.js), no CDN, no
+accounts/keys. Local proof: chain attempts all routes, dedupe proven,
+same-device 2-tab merge proven, 0 page errors. Internet join itself
+NOT proven from the build VM — its egress proxy refuses every
+WebSocket upgrade (proxy tunnel failures in proof log), which also
+explains earlier nostr timeouts; needs live two-tab/device check on a
+normal network after landing. Talk grammar: crates/physics, zip, playbook,
 crew, wisps, gems, avatar/tall/slim/stocky/giant, studio, planner,
 places, mods. New demo doors: ?demo=avatar|zip|studio|wisps|playbook|
-crew|gems|places|physics|planner|presets|api|mods|hudrows|bricks3.
+crew|gems|places|physics|planner|presets|api|mods|hudrows|bricks3|room.
 
 ### Partial — core wired, depth remaining (disposition: keep building)
-Internet second-peer discovery on a real network (op channel + PeerJS
-fallback wired and joining; same-device merge/cursors proven — see
-proof notes; discovery from the build VM is the named blocker, needs a
-real-network check after landing); full rigid-body solver depth beyond
+Internet second-peer join on a real network (5-route fallback chain
+wired, all routes attempt + wait locally, dedupe + same-device merge
+proven; build-VM egress proxy blocks WebSocket signaling, so the join
+proof needs a normal-network two-tab/device check after landing); full rigid-body solver depth beyond
 rigid-body-lite (rotation dynamics, joints); Savi taste beyond
 playbook/crew learning (frontier taste = impossible-static below);
 hosted repo gallery counts/reviews (local + live repo listing now;

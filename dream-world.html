@@ -567,35 +567,7 @@ function showAssetMaker(){showSheet(`<div class="row"><b style="font-size:20px">
 $("assetBtn").onclick=showAssetMaker;
 /* internet room: Trystero (free serverless WebRTC) + same-device fallback */
 let roomPeers=0,roomSend=null;
-function showRoom(){showSheet(`<div class="row"><b style="font-size:20px">🏠 Room / Friends</b>
- <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
- <p>Same room code = same world, live. Friends on other devices join over the internet (free peer-to-peer, no server to pay for); tabs on this device sync instantly.</p>
- <div class="row"><input id="roomCode" value="${world.room}" style="font-size:17px;padding:10px;border-radius:10px">
- <button id="joinRoom">🌐 Join room</button><button id="sendWorld">📡 Send my world to room</button></div>
- <p id="roomState">Room: <b>${world.room}</b> · Friends here: <b>${roomPeers}</b></p>
- <div class="row"><input id="roomChat" placeholder="Say something to the room…" style="font-size:17px;padding:10px;border-radius:10px;flex:1">
- <button id="sendChat">💬 Send</button></div><div id="chatLog"></div>`);
- $("joinRoom").onclick=async()=>{world.room=$("roomCode").value.trim()||"main";save();
-  $("roomState").textContent="Joining room "+world.room+"…";
-  try{let joinRoom;try{({joinRoom}=await import("./vendor/trystero-nostr.js"));}
-   catch(e2){({joinRoom}=await import("https://esm.run/trystero/nostr"));}
-   const room=joinRoom({appId:"dream-infinite-world"},world.room);
-   const [sendWorld,getWorld]=room.makeAction("world");const [sendChat,getChat]=room.makeAction("chat");
-   roomSend={sendWorld,sendChat};
-   room.onPeerJoin(id=>{roomPeers++;$("roomState").innerHTML="Room: <b>"+world.room+"</b> · Friends here: <b>"+roomPeers+"</b>";
-    toast("👋 A friend joined your room!");sendWorld(world);});
-   room.onPeerLeave(()=>{roomPeers=Math.max(0,roomPeers-1);});
-   getWorld(w=>{if(w&&w.objects){world=w;rebuildAll();toast("🌐 Room world updated live — no reload!");}});
-   getChat(m=>{const d=document.createElement("div");d.textContent="💬 "+m;$("chatLog").appendChild(d);});
-   $("roomState").innerHTML="Room: <b>"+world.room+"</b> · Friends here: <b>"+roomPeers+"</b> · waiting for friends…";
-   toast("🌐 In room “"+world.room+"” — share the code with a friend.");}
-  catch(e){$("roomState").textContent="Internet room could not start ("+e.message+"). Same-device tabs still sync live.";
-   toast("⚠️ Internet room unavailable right now — same-device sync still works.",6000);}};
- $("sendWorld").onclick=()=>{if(roomSend){roomSend.sendWorld(world);toast("📡 World sent to the room!");}
-  else toast("Join the room first, then send.");};
- $("sendChat").onclick=()=>{const m=$("roomChat").value.trim();if(!m)return;$("roomChat").value="";
-  const d=document.createElement("div");d.textContent="💬 You: "+m;$("chatLog").appendChild(d);
-  if(roomSend)roomSend.sendChat(m);};}
+function showRoom(){return showRoom3();}
 $("roomBtn").onclick=showRoom;
 /* economy: coins, shop, creator ledger (free/local substitute for payouts) */
 function showShop(){const pub=published();const earned=pub.reduce((a,w)=>a+(w.likes||0)*2+(w.plays||0),0);
@@ -776,12 +748,18 @@ function applyRemoteOp(op){if(!op||op.actor===actor.id)return "own";
   if(op.row.type==="model")loadModelInto(op.row);}
  save();updateHud();return idx>=0?"updated":"added";}
 function setCobuild(on){cobuildOn=on;window.__dreamCobuildOn=on;
- if(on&&!opsBC){try{opsBC=new BroadcastChannel("dream-ops-"+world.room);
+ if(on&&opsBC&&window.__dreamBcRoom!==world.room){
+  try{opsBC.close();presenceBC&&presenceBC.close();}catch(e){}
+  opsBC=null;presenceBC=null;}
+ if(on&&!opsBC){try{window.__dreamBcRoom=world.room;
+  opsBC=new BroadcastChannel("dream-ops-"+world.room);
   opsBC.onmessage=e=>{const r=applyRemoteOp(e.data);
    if(r!=="own"&&r!=="stale")toast("👥 Co-build: friend "+e.data.kind+" a piece ("+r+") — merged live.");};
   presenceBC=new BroadcastChannel("dream-presence-"+world.room);
-  presenceBC.onmessage=e=>{if(e.data&&e.data.actor!==actor.id)
-   peers.set(e.data.actor,Object.assign(e.data,{at:Date.now()}));};}catch(e){}}
+  presenceBC.onmessage=e=>{if(e.data&&e.data.actor!==actor.id){
+   peers.set(e.data.actor,Object.assign(e.data,{at:Date.now()}));
+   try{const tr=routeById("tabs");if(tr&&tr.status!=="connected")
+    markPeer(tr,e.data);}catch(err){}}};}catch(e){}}
  toast(on?"👥 Co-build ON — open this world in another tab/device room and build together. Cursors show where friends are."
   :"👥 Co-build off.");}
 
@@ -2466,8 +2444,14 @@ function studioFiles(){ensureWorld();syncStateSplit();
    note:"three.js r160, MIT — vendored, no CDN."},
   {name:"vendor/GLTFLoader.js",icon:"🗿",kind:"lib",
    note:"Model loader, MIT — vendored."},
+  {name:"vendor/trystero-mqtt.js",icon:"📡",kind:"lib",
+   note:"Room route 1 (MQTT), MIT — vendored."},
+  {name:"vendor/peerjs.min.js",icon:"🔗",kind:"lib",
+   note:"Room route 2 (PeerJS room code), MIT — vendored."},
+  {name:"vendor/trystero-torrent.js",icon:"🧲",kind:"lib",
+   note:"Room route 3 (torrent trackers), MIT — vendored."},
   {name:"vendor/trystero-nostr.js",icon:"🌐",kind:"lib",
-   note:"Peer-to-peer rooms, MIT — vendored."},
+   note:"Room route 4 (nostr relays), MIT — vendored."},
   {name:"SELF_BUILDING.md",icon:"📋",kind:"doc",
    note:"The 161-part checklist lives in the repo beside the game."},
   {name:"AGENTS.md",icon:"🤖",kind:"doc",
@@ -2634,127 +2618,263 @@ const DREAM_API={tools:[
   return {error:"unknown method: "+req.method};}};
 window.DREAM_API=DREAM_API;
 
-/* ---- internet co-build op channel: Trystero relays + PeerJS ---- */
-const netLog=[];let netSendOp=null,netSendPresence=null,netPeers=0,
- netKind="";
-function netSay(m){netLog.push(m);if(netLog.length>30)netLog.shift();
- const el=$("netLog");if(el)el.innerHTML=netLog.slice(-8)
+/* ---- internet second-player fallback chain (boss 2026-12-14) ----
+   Routes in order: 1 Trystero MQTT 2 PeerJS public broker with a
+   deterministic room-code host ID 3 Trystero torrent trackers
+   4 Trystero nostr relays 5 same-device tabs (BroadcastChannel).
+   All libraries vendored (MIT), no accounts, no keys, no CDN.
+   Routes start staggered; whichever finds a friend first carries
+   ops + presence cursors + chat + send-world. Hello messages carry
+   the actor ID so a friend found on two routes is counted and
+   merged only once (op/chat/world IDs deduped too). */
+const netLog=[];let netPeers=0,netKind="",netJoinedRoom="";
+const netRoutes=[
+ {id:"mqtt",label:"📡 Route 1 · MQTT",status:"idle",senders:null,transport:new Set()},
+ {id:"peerjs",label:"🔗 Route 2 · PeerJS room code",status:"idle",senders:null,transport:new Set(),conns:[]},
+ {id:"torrent",label:"🧲 Route 3 · Torrent trackers",status:"idle",senders:null,transport:new Set()},
+ {id:"nostr",label:"🟣 Route 4 · Nostr relays",status:"idle",senders:null,transport:new Set()},
+ {id:"tabs",label:"🖥 Route 5 · Same-device tabs",status:"idle",senders:null,transport:new Set()}];
+const routeById=id=>netRoutes.find(r=>r.id===id);
+const knownActors=new Map(); /* actorId -> routeId (dedupe across routes) */
+const seenNetIds=new Set();
+function netRouteRows(){const icon={idle:"⚪",trying:"🟡",waiting:"🟠",
+  connected:"🟢",failed:"🔴"};
+ return netRoutes.map(r=>`<div class="mono">${icon[r.status]||"⚪"} `+
+  `${r.label} — <b>${r.status}</b></div>`).join("");}
+function refreshNetUI(){const el=$("netRoutes");if(el)el.innerHTML=netRouteRows();
+ const st=$("roomState3");if(st)st.innerHTML="Room: <b>"+world.room+
+  "</b> · Friends here: <b>"+netPeers+"</b>"+
+  (netKind?" · carrying route: <b>"+netKind+"</b>":"")+
+  " · Co-build: <b>"+(cobuildOn?"ON":"off")+"</b>";
+ const lg=$("netLog");if(lg)lg.innerHTML=netLog.slice(-10)
   .map(l=>`<div class="mono">${l}</div>`).join("");}
-/* ops + presence also travel the internet channel when joined */
+function netSay(m){netLog.push(m);if(netLog.length>40)netLog.shift();
+ refreshNetUI();}
+function markPeer(route,d){if(!d||!d.actor||d.actor===actor.id)return;
+ if(knownActors.has(d.actor)){if(knownActors.get(d.actor)!==route.id)
+   netSay("👥 Same friend also found on "+route.label+
+    " — counted once, edits merge once.");return;}
+ knownActors.set(d.actor,route.id);netPeers=knownActors.size;
+ roomPeers=netPeers;route.status="connected";netKind=route.id;
+ netSay("👋 "+(d.name||"A friend")+" joined via "+route.label+
+  " — ops, cursors and chat are live!");
+ toast("👋 Friend joined via "+route.label+" — co-build live!");
+ refreshNetUI();}
+function fanout(kind,payload){let sent=0;
+ for(const r of netRoutes){if(r.senders&&r.senders[kind]){
+  try{r.senders[kind](payload);sent++;}catch(e){}}}
+ return sent;}
+let netSendOp=op=>fanout("op",op);
+let netSendPresence=p=>fanout("presence",p);
+roomSend={sendWorld:w=>fanout("world",
+   {id:actor.id+"-w"+Date.now(),actor:actor.id,w}),
+  sendChat:m=>fanout("chat",
+   {id:actor.id+"-c"+Date.now(),actor:actor.id,m})};
+function handleNetData(route,kind,d){try{
+ if(kind==="hello"){markPeer(route,d);return;}
+ if(kind==="op"){const op=d;if(!op||seenNetIds.has(op.opId))return;
+  seenNetIds.add(op.opId);
+  if(op.actor&&!knownActors.has(op.actor))
+   markPeer(route,{actor:op.actor});
+  const r=applyRemoteOp(op);
+  if(r!=="own"&&r!=="stale"){netSay("👥 Edit merged via "+
+    route.label+": "+op.kind+" ("+r+")");
+   toast("👥 Friend's edit merged live ("+r+")");}return;}
+ if(kind==="presence"){const p=d;
+  if(p&&p.actor&&p.actor!==actor.id){
+   if(!knownActors.has(p.actor))markPeer(route,p);
+   peers.set(p.actor,Object.assign(p,{at:Date.now()}));}return;}
+ if(kind==="world"){const w=d&&d.w?d.w:d;
+  if(d&&d.id){if(seenNetIds.has(d.id))return;seenNetIds.add(d.id);}
+  if(w&&w.objects&&!cobuildOn){world=w;ensureWorld();rebuildAll();
+   toast("🌐 Room world updated live — no reload!");}
+  else if(w&&w.objects)netSay("🌐 Friend's world received via "+
+   route.label+" (co-build merges piece-by-piece).");return;}
+ if(kind==="chat"){const m=typeof d==="string"?d:d&&d.m;
+  if(d&&d.id){if(seenNetIds.has(d.id))return;seenNetIds.add(d.id);}
+  if(!m)return;netSay("💬 "+m);
+  const log=$("chatLog");if(log){const div=document.createElement("div");
+   div.textContent="💬 "+m;log.appendChild(div);}return;}
+ }catch(e){netSay("⚠️ Room message snag: "+e.message);}}
+/* ops + presence also travel every joined internet route */
 const _emitOp3=emitOp;
 emitOp=function(kind,row,fields){_emitOp3(kind,row,fields);
- if(netSendOp&&cobuildOn){lamport=Math.max(lamport,1);
-  try{netSendOp({opId:actor.id+"-net"+lamport,actor:actor.id,
+ if(cobuildOn){lamport=Math.max(lamport,1);
+  netSendOp({opId:actor.id+"-net"+lamport,actor:actor.id,
    clock:lamport,kind,key:rowKey(row),
    row:kind==="delete"?null:JSON.parse(JSON.stringify(row)),
-   fields:fields||null});}catch(e){}}};
-setInterval(()=>{if(netSendPresence&&cobuildOn){
- try{netSendPresence({actor:actor.id,name:actor.name,
-  color:actor.color,px,pz,at:Date.now()});}catch(e){}}},1500);
+   fields:fields||null});}};
+setInterval(()=>{if(cobuildOn&&netJoinedRoom)
+ netSendPresence({actor:actor.id,name:actor.name,
+  color:actor.color,px,pz,at:Date.now()});},1500);
 const NOSTR_RELAYS=["wss://relay.damus.io","wss://nos.lol",
  "wss://relay.snort.social","wss://nostr.wine","wss://relay.nostr.band"];
+async function joinTrysteroRoute(route,path,config){
+ if(route.roomCode&&route.roomCode!==world.room){
+  try{route.room&&route.room.leave&&route.room.leave();}catch(e){}
+  route.status="idle";route.senders=null;route.transport.clear();}
+ if(route.status==="waiting"||route.status==="connected"||
+    route.status==="trying")return {ok:true,kind:route.id};
+ route.roomCode=world.room;
+ route.status="trying";refreshNetUI();
+ netSay(route.label+": joining room “"+world.room+"”…");
+ try{const {joinRoom}=await import(path);
+  const room=joinRoom(Object.assign(
+   {appId:route.id==="nostr"?"dream-infinite-world":
+    "dream-infinite-world-"+route.id},config||{}),world.room);
+  /* normalize Trystero 0.27 object actions and older array actions */
+  const norm=a=>Array.isArray(a)?
+   {send:(d,t)=>a[0](d,t),onMessage:h=>a[1](h)}:
+   {send:(d,t)=>a.send(d,t?{target:t}:undefined),
+    onMessage:h=>a.onMessage(h)};
+  const A={};for(const n of["hello","world","chat","op","presence"])
+   A[n]=norm(room.makeAction(n));
+  const sendHello=A.hello.send,getHello=A.hello.onMessage;
+  const sendWorld=A.world.send,getWorld=A.world.onMessage;
+  const sendChat=A.chat.send,getChat=A.chat.onMessage;
+  const sendOp=A.op.send,getOp=A.op.onMessage;
+  const sendPres=A.presence.send,getPres=A.presence.onMessage;
+  route.senders={hello:d=>sendHello(d),world:d=>sendWorld(d),
+   chat:d=>sendChat(d),op:d=>sendOp(d),presence:d=>sendPres(d)};
+  route.room=room;route.status="waiting";
+  room.onPeerJoin(ctx=>{const id=typeof ctx==="string"?ctx:
+   (ctx&&ctx.peerId)||"peer";route.transport.add(id);
+   netSay(route.label+": peer found — saying hello…");
+   try{sendHello({actor:actor.id,name:actor.name},id);}
+   catch(e){try{sendHello({actor:actor.id,name:actor.name});}catch(e2){}}
+   try{sendWorld({id:actor.id+"-w"+Date.now(),actor:actor.id,w:world},id);}
+   catch(e){}});
+  room.onPeerLeave(ctx=>{const id=typeof ctx==="string"?ctx:
+   (ctx&&ctx.peerId)||"peer";route.transport.delete(id);
+   netSay(route.label+": a peer left that route.");refreshNetUI();});
+  getHello(d=>handleNetData(route,"hello",d));
+  getWorld(d=>handleNetData(route,"world",d));
+  getChat(d=>handleNetData(route,"chat",d));
+  getOp(d=>handleNetData(route,"op",d));
+  getPres(d=>handleNetData(route,"presence",d));
+  netSay(route.label+": in room, waiting for friends…");
+  refreshNetUI();return {ok:true,kind:route.id,room:world.room};}
+ catch(e){route.status="failed";
+  netSay("⚠️ "+route.label+" could not start ("+e.message+
+   ") — next route in the chain covers it.");
+  refreshNetUI();return {ok:false,kind:route.id,error:e.message};}}
+let peerJsLoad=null;
+function loadPeerJS(){if(window.Peer)return Promise.resolve(window.Peer);
+ if(peerJsLoad)return peerJsLoad;
+ peerJsLoad=new Promise((res,rej)=>{const s=document.createElement("script");
+  s.src="./vendor/peerjs.min.js";
+  s.onload=()=>window.Peer?res(window.Peer):rej(new Error("PeerJS loaded without Peer"));
+  s.onerror=()=>rej(new Error("vendor/peerjs.min.js did not load"));
+  document.head.appendChild(s);});
+ return peerJsLoad;}
+async function joinPeerJSRoom(code){ensureWorld();
+ if(code){world.room=code;save();}
+ setCobuild(true);const route=routeById("peerjs");
+ if(route.roomCode&&route.roomCode!==world.room){
+  try{route.peer&&route.peer.destroy();route.guest&&route.guest.destroy();}catch(e){}
+  route.conns=[];route.transport.clear();route.status="idle";}
+ if(route.status==="waiting"||route.status==="connected"||
+    route.status==="trying")return {ok:true,kind:"peerjs"};
+ route.roomCode=world.room;
+ route.status="trying";refreshNetUI();
+ netSay(route.label+": joining room “"+world.room+"”…");
+ try{const Peer=await loadPeerJS();
+  const hostId="dream-iw-"+world.room.replace(/[^\w-]/g,"").toLowerCase();
+  route.senders={hello:d=>route.conns.forEach(c=>{try{c.send({kind:"hello",d});}catch(e){}}),
+   world:d=>route.conns.forEach(c=>{try{c.send({kind:"world",d});}catch(e){}}),
+   chat:d=>route.conns.forEach(c=>{try{c.send({kind:"chat",d});}catch(e){}}),
+   op:d=>route.conns.forEach(c=>{try{c.send({kind:"op",d});}catch(e){}}),
+   presence:d=>route.conns.forEach(c=>{try{c.send({kind:"presence",d});}catch(e){}})};
+  const wire=conn=>{route.conns.push(conn);route.transport.add(conn.peer);
+   conn.on("data",msg=>{if(msg&&msg.kind)
+    handleNetData(route,msg.kind,msg.d);});
+   conn.on("open",()=>{route.status="waiting";
+    netSay(route.label+": connection open — saying hello…");
+    try{conn.send({kind:"hello",d:{actor:actor.id,name:actor.name}});}catch(e){}
+    try{conn.send({kind:"world",d:{id:actor.id+"-w"+Date.now(),
+     actor:actor.id,w:world}});}catch(e){}
+    refreshNetUI();});
+   conn.on("close",()=>{route.transport.delete(conn.peer);
+    route.conns=route.conns.filter(c=>c!==conn);
+    netSay(route.label+": connection closed.");refreshNetUI();});
+   conn.on("error",e=>netSay("⚠️ "+route.label+" snag: "+e));};
+  const peer=new Peer(hostId);route.peer=peer;
+  peer.on("open",id=>{route.status="waiting";
+   netSay("🏠 "+route.label+": you are the room host ("+id+
+    ") — a friend opening the same code joins you directly.");
+   refreshNetUI();});
+  peer.on("connection",wire);
+  peer.on("error",err=>{const t=String(err&&err.type||err);
+   if(t.includes("unavailable-id")){
+    netSay("🔗 "+route.label+": room host exists — joining as guest…");
+    const guest=new Peer();route.guest=guest;
+    guest.on("open",()=>wire(guest.connect(hostId,{reliable:true})));
+    guest.on("error",e2=>{route.status="failed";
+     netSay("⚠️ "+route.label+" guest snag: "+(e2.type||e2)+
+      " — other routes still cover the room.");refreshNetUI();});}
+   else{route.status="waiting";
+    netSay("⚠️ "+route.label+" snag: "+t+
+     " — other routes still cover the room.");refreshNetUI();}});
+  return {ok:true,kind:"peerjs",room:world.room};}
+ catch(e){route.status="failed";
+  netSay("⚠️ "+route.label+" could not start ("+e.message+
+   ") — other routes still cover the room.");
+  refreshNetUI();return {ok:false,kind:"peerjs",error:e.message};}}
 async function joinInternetRoom(code){ensureWorld();
  world.room=code||world.room;save();setCobuild(true);
- netSay("🌐 Joining room “"+world.room+"” via Trystero (nostr relays)…");
- try{let joinRoom;
-  try{({joinRoom}=await import("./vendor/trystero-nostr.js"));}
-  catch(e2){({joinRoom}=await import("https://esm.run/trystero/nostr"));}
-  const room=joinRoom({appId:"dream-infinite-world",
-   relayUrls:NOSTR_RELAYS},world.room);
-  const[sendWorld,getWorld]=room.makeAction("world");
-  const[sendChat,getChat]=room.makeAction("chat");
-  const[sendOp,getOp]=room.makeAction("op");
-  const[sendPres,getPres]=room.makeAction("presence");
-  roomSend={sendWorld,sendChat};netSendOp=sendOp;
-  netSendPresence=sendPres;netKind="trystero";
-  room.onPeerJoin(id=>{netPeers++;roomPeers=netPeers;
-   netSay("👋 Peer joined ("+String(id).slice(0,8)+"…) — sending world + ops live");
-   toast("👋 A friend joined your room — co-build ops are live!");
-   sendWorld(world);});
-  room.onPeerLeave(()=>{netPeers=Math.max(0,netPeers-1);
-   roomPeers=netPeers;netSay("👋 Peer left. Friends here: "+netPeers);});
-  getWorld(w=>{if(w&&w.objects&&!cobuildOn){world=w;ensureWorld();
-    rebuildAll();toast("🌐 Room world updated live — no reload!");}});
-  getChat(m=>{netSay("💬 "+m);
-   const d=document.createElement("div");d.textContent="💬 "+m;
-   const log=$("chatLog");if(log)log.appendChild(d);});
-  getOp(op=>{const r=applyRemoteOp(op);
-   if(r!=="own"&&r!=="stale"){netSay("👥 Internet op merged: "+
-     op.kind+" ("+r+")");
-    toast("👥 Friend's edit merged live ("+r+")");}});
-  getPres(p=>{if(p&&p.actor!==actor.id)
-   peers.set(p.actor,Object.assign(p,{at:Date.now()}));});
-  netSay("✅ In room “"+world.room+"” — waiting for friends. "+
-   "Ops + cursors travel peer-to-peer; no server to pay for.");
-  toast("🌐 In room “"+world.room+"” — share the code. Co-build ON.");
-  return {ok:true,kind:"trystero",room:world.room};}
- catch(e){netSay("⚠️ Trystero could not start: "+e.message+
-   " — trying PeerJS fallback…");
-  return joinPeerJSRoom(world.room);}}
-async function joinPeerJSRoom(code){ensureWorld();world.room=code||world.room;
- save();setCobuild(true);
- try{const mod=await import("https://esm.run/peerjs@1.5.4");
-  const Peer=mod.default||mod.Peer;
-  const hostId="dreamworld-"+world.room.replace(/[^\w-]/g,"")+"-host";
-  const wire=conn=>{conn.on("data",d=>{try{
-    if(d.kind==="op"){const r=applyRemoteOp(d.op);
-     if(r!=="own"&&r!=="stale")netSay("👥 PeerJS op merged ("+r+")");}
-    else if(d.kind==="presence"&&d.p.actor!==actor.id)
-     peers.set(d.p.actor,Object.assign(d.p,{at:Date.now()}));
-    else if(d.kind==="world"&&d.w&&d.w.objects&&!cobuildOn){
-     world=d.w;ensureWorld();rebuildAll();}
-    else if(d.kind==="chat")netSay("💬 "+d.m);}catch(e){}});
-   conn.on("open",()=>{netPeers++;roomPeers=netPeers;
-    netSay("👋 PeerJS friend connected — ops live");
-    toast("👋 Friend connected via PeerJS — co-build live!");});
-   conn.on("close",()=>{netPeers=Math.max(0,netPeers-1);});
-   netSendOp=op=>{try{conn.send({kind:"op",op});}catch(e){}};
-   netSendPresence=p=>{try{conn.send({kind:"presence",p});}catch(e){}};
-   roomSend={sendWorld:w=>conn.send({kind:"world",w}),
-    sendChat:m=>conn.send({kind:"chat",m})};netKind="peerjs";};
-  const peer=new Peer(hostId);
-  peer.on("open",id=>{netSay("🏠 PeerJS host for room “"+world.room+
-    "” ("+id+") — waiting for a friend to open the same code.");});
-  peer.on("connection",wire);
-  peer.on("error",err=>{if(String(err.type||err).includes("unavailable-id")||
-     String(err).includes("taken")){
-    netSay("🔗 Room host exists — joining as guest…");
-    const guest=new Peer();guest.on("open",()=>wire(guest.connect(hostId)));
-    guest.on("error",e2=>netSay("⚠️ PeerJS guest snag: "+e2));}
-   else netSay("⚠️ PeerJS snag: "+(err.type||err)+
-    " — same-device tabs still sync live.");});
-  return {ok:true,kind:"peerjs",room:world.room};}
- catch(e){netSay("⚠️ PeerJS fallback could not load ("+e.message+
-   "). Same-device co-build still works; internet needs a network that "+
-   "allows peer-to-peer.");
-  return {ok:false,kind:"none",error:e.message};}}
+ const tabs=routeById("tabs");tabs.status="waiting";
+ if(netJoinedRoom===world.room&&netRoutes.some(r=>
+   r.status==="waiting"||r.status==="connected")){
+  netSay("🌐 Already joining room “"+world.room+
+   "” — routes keep trying until a friend lands.");
+  refreshNetUI();return {ok:true,kind:"chain",room:world.room};}
+ if(netJoinedRoom&&netJoinedRoom!==world.room){
+  knownActors.clear();netPeers=0;roomPeers=0;netKind="";}
+ netJoinedRoom=world.room;
+ netSay("🌐 Joining room “"+world.room+"” — fallback chain: "+
+  "MQTT → PeerJS room code → torrent → nostr → same-device tabs. "+
+  "Whichever finds your friend first carries the room.");
+ toast("🌐 Joining room “"+world.room+"” — share the code. Co-build ON.");
+ joinTrysteroRoute(routeById("mqtt"),"./vendor/trystero-mqtt.js");
+ setTimeout(()=>{if(!knownActors.size)joinPeerJSRoom();},7000);
+ setTimeout(()=>{if(!knownActors.size)
+  joinTrysteroRoute(routeById("torrent"),"./vendor/trystero-torrent.js");},15000);
+ setTimeout(()=>{if(!knownActors.size)
+  joinTrysteroRoute(routeById("nostr"),"./vendor/trystero-nostr.js",
+   {relayUrls:NOSTR_RELAYS});},23000);
+ refreshNetUI();
+ return {ok:true,kind:"chain",room:world.room};}
 function showRoom3(){ensureWorld();
  showSheet(`<div class="row"><b style="font-size:20px">🏠 Room / Friends — internet co-build</b>
  <button onclick="document.getElementById('sheet').classList.remove('open')">Close</button></div>
- <p>Same room code = same world, live. Internet friends merge piece-by-piece (ops + cursors), not whole-world overwrites. Trystero peer-to-peer first, PeerJS fallback, same-device tabs instant.</p>
+ <p>Same room code = same world, live. Five free routes try in order — MQTT, PeerJS room code, torrent trackers, nostr relays, same-device tabs — and whichever finds your friend first carries edits, cursors and chat. No accounts, no keys.</p>
  <div class="row"><input id="roomCode3" value="${world.room}" style="font-size:17px;padding:10px;border-radius:10px">
  <button id="joinRoom3">🌐 Join internet room</button>
- <button id="joinPeer3">🔗 PeerJS fallback</button>
  <button id="sendWorld3">📡 Send my world</button></div>
  <p id="roomState3">Room: <b>${world.room}</b> · Friends here: <b>${netPeers}</b>
- ${netKind?"· channel: <b>"+netKind+"</b>":""} · Co-build: <b>${cobuildOn?"ON":"off"}</b></p>
+ ${netKind?"· carrying route: <b>"+netKind+"</b>":""} · Co-build: <b>${cobuildOn?"ON":"off"}</b></p>
+ <div id="netRoutes">${netRouteRows()}</div>
  <div class="row"><input id="roomChat3" placeholder="Say something to the room…" style="font-size:17px;padding:10px;border-radius:10px;flex:1">
  <button id="sendChat3">💬 Send</button></div>
  <div id="chatLog"></div><h3>📋 Connection log</h3>
- <div id="netLog">${netLog.slice(-8).map(l=>`<div class="mono">${l}</div>`).join("")||"<p>Not joined yet.</p>"}</div>`);
+ <div id="netLog">${netLog.slice(-10).map(l=>`<div class="mono">${l}</div>`).join("")||"<p>Not joined yet.</p>"}</div>`);
  $("joinRoom3").onclick=async()=>{
   await joinInternetRoom($("roomCode3").value.trim()||"main");
   setTimeout(showRoom3,400);};
- $("joinPeer3").onclick=async()=>{
-  await joinPeerJSRoom($("roomCode3").value.trim()||"main");
-  setTimeout(showRoom3,400);};
- $("sendWorld3").onclick=()=>{if(roomSend){roomSend.sendWorld(world);
-   netSay("📡 World sent to room");toast("📡 World sent!");}
+ $("sendWorld3").onclick=()=>{const n=roomSend.sendWorld(world);
+  if(n){netSay("📡 World sent on "+n+" route(s)");
+   toast("📡 World sent!");}
   else toast("Join the room first, then send.");};
  $("sendChat3").onclick=()=>{const m=$("roomChat3").value.trim();
   if(!m)return;$("roomChat3").value="";
-  netSay("💬 You: "+m);
-  if(roomSend)roomSend.sendChat(m);};}
+  netSay("💬 You: "+m);roomSend.sendChat(m);};}
+$("roomBtn").onclick=showRoom3;
+if(window.DREAM)window.DREAM.room=showRoom3;
+window.__dreamNet={routes:netRoutes,knownActors,handleNetData,markPeer,joinInternetRoom,
+ joinPeerJSRoom,joinTrysteroRoute,showRoom3,netLog,
+ state:()=>({room:world.room,netPeers,netKind,
+  routes:netRoutes.map(r=>({id:r.id,status:r.status}))})};
+
 
 /* ---- YAML v3 additions ---- */
 const _toYAML3=toYAML;
@@ -2856,6 +2976,8 @@ if(demo3){setTimeout(()=>{try{
  else if(demo3==="api"){showStudio("api");}
  else if(demo3==="mods"){showMods();}
  else if(demo3==="hudrows"){showHud3();}
+ else if(demo3==="room"){showRoom3();
+  joinInternetRoom(world.room);setTimeout(showRoom3,600);}
  else if(demo3==="bricks3"){const r=addObject("tower",-4,-15);
   r.script="spin 2\nbob 0.6\nsay Hello builder!\ngive 5\nbogus 9";
   select(r);showBricks3();}
