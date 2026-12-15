@@ -237,3 +237,16 @@ rest to Wired/proven. Impossible-static: 22, each with
 named free substitute. Nothing omitted, no numbers faked: the 161
 denominator is unchanged; depth items moved from Partial to Wired,
 they were not new parts invented to inflate the count.
+
+## Robustness note — WebGL degraded mode (2026-12-14)
+WebGL/renderer creation failure no longer kills the module (the old catch
+re-threw before any sheet/room wiring ran — live cloud-browser test: menu
+dismissed, HUD live, snag toast, but no Room sheet or route statuses).
+Now the game degrades to a 2D top-down map view with a clear card + toast
+("3D is off — building, talk and rooms still work"); all sheets, the
+5-route room chain, talk/build logic, share links and YAML keep working,
+demo doors open their sheets, and a lost graphics context mid-session
+degrades the same way. Proven in real Chrome with WebGL forced to fail
+(?demo=room: sheet + route statuses/log, talk castle 12→24, build cards,
+share/YAML, 0 page errors) plus normal-WebGL regression (meadow/player,
+talk castle, room sheet, 0 errors). Proof: proof-tools/proof-degraded.cjs.

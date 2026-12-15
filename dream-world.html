@@ -127,12 +127,31 @@ function groundH(x,z){const d=Math.hypot(x,z);const flat=clamp((d-42)/48,0,1);
  return (Math.sin(x*0.045)*Math.cos(z*0.04)*2.4+Math.sin(x*0.013+z*0.021)*3.6+Math.cos(z*0.11)*0.5)*flat;}
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,55,190);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,600);
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});}
-catch(e){if(window.__dreamShell)window.__dreamShell.toast("⚠️ 3D could not start on this browser ("+e.message+"). Try reloading or another browser.",12000);throw e;}
-renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+/* Degraded mode: WebGL failure must degrade, not die. Root cause of the
+   2026-12-14 cloud-browser failure: this catch used to rethrow, killing the
+   whole module before any sheet/room/talk wiring ran — menu dismissed, HUD
+   live, snag toast, but no Room sheet and no route statuses. Now: no
+   renderer -> 2D top-down fallback view, and every system below (sheets,
+   room chain, talk/build, share/YAML) still wires and works. */
+let renderer=null,degraded=false,degradedWhy="";
+function showFallback(){if($("fallback2d"))return;
+ const d=document.createElement("div");d.id="fallback2d";
+ d.style.cssText="position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,#7dd3fc,#4ade80 55%,#22c55e)";
+ d.innerHTML='<canvas id="fallbackCv" style="position:absolute;inset:0;width:100%;height:100%"></canvas>'
+  +'<div style="position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(560px,92vw);background:rgba(8,14,34,.88);border:2px solid #ffb020;border-radius:18px;padding:12px 16px;text-align:center;font-weight:800">'
+  +'🗺 3D is off on this browser — 2D map mode.<br><span style="font-weight:600">Building, talk-to-build, rooms and sharing still work. Reload or try another browser for full 3D.</span></div>';
+ document.body.appendChild(d);}
+function enterDegraded(why){if(degraded)return;degraded=true;degradedWhy=String(why||"WebGL unavailable");
+ renderer=null;showFallback();
+ if(window.__dreamShell)window.__dreamShell.toast("🗺 3D could not start ("+degradedWhy+") — 2D map mode: building, talk and rooms still work.",12000);}
+try{renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});}
+catch(e){enterDegraded(e&&e.message);}
+if(renderer){renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ $("c").addEventListener("webglcontextlost",e=>{e.preventDefault();enterDegraded("graphics context lost");});}
+window.__dreamDegraded=()=>degraded;
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x3f7a3a,1.7));
 const sun=new THREE.DirectionalLight(0xfff2cc,2.4);sun.position.set(40,70,25);scene.add(sun);
-addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(renderer)renderer.setSize(innerWidth,innerHeight)});
 
 /* ---- infinite terrain chunks ---- */
 const CH=32, chunks=new Map();
@@ -152,7 +171,7 @@ function makeChunk(cx,cz){const g=new THREE.Group();const seg=16;
    const lf=new THREE.Mesh(new THREE.ConeGeometry(1.5,3.4,7),leafM);lf.position.y=3.4;t.add(tr,lf);t.position.set(x,y,z);t.scale.setScalar(0.8+r2*0.9);g.add(t);}
   else{const rk=new THREE.Mesh(new THREE.DodecahedronGeometry(0.7+r2,0),rockM);rk.position.set(x,y+0.3,z);rk.rotation.set(r1*3,r2*3,0);g.add(rk);}}
  g.position.set(0,0,0);scene.add(g);return g;}
-function updateChunks(px,pz){const ccx=Math.round(px/CH),ccz=Math.round(pz/CH);
+function updateChunks(px,pz){if(degraded)return;const ccx=Math.round(px/CH),ccz=Math.round(pz/CH);
  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){const k=(ccx+dx)+","+(ccz+dz);
   if(!chunks.has(k))chunks.set(k,makeChunk(ccx+dx,ccz+dz));}
  for(const [k,g] of chunks){const [x,z]=k.split(",").map(Number);
@@ -468,8 +487,29 @@ function tick(now){requestAnimationFrame(tick);const dt=Math.min(0.05,(now-last)
   mapT+=dt;if(mapT>0.25){mapT=0;drawMap();}}
  const cd=16.5;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*cd,py+2.6+Math.sin(pitch)*cd,pz-Math.cos(yaw)*Math.cos(pitch)*cd);
  camera.lookAt(px,py+1.7,pz-2);
- renderer.render(scene,camera);}
-window.__dreamStart=()=>{playing=true;$("menu").style.display="none";toast("🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
+ if(renderer)renderer.render(scene,camera);else drawFallback();}
+const FB_COLORS={house:"#fde68a",castle:"#cbd5e1",tower:"#94a3b8",tree:"#16a34a",portal:"#22d3ee",coin:"#facc15",lamp:"#fde047",fountain:"#38bdf8",arena:"#3b82f6",bot:"#06b6d4",car:"#ef4444",wall:"#b45309",bridge:"#d97706",ramp:"#38bdf8",rock:"#8a8f98",sign:"#f59e0b"};
+function drawFallback(){const cv=$("fallbackCv");if(!cv)return;
+ if(cv.width!==innerWidth||cv.height!==innerHeight){cv.width=innerWidth;cv.height=innerHeight;}
+ const g=cv.getContext("2d");if(!g)return;const W=cv.width,H=cv.height;
+ const grad=g.createLinearGradient(0,0,0,H);grad.addColorStop(0,"#86efac");grad.addColorStop(1,"#22c55e");
+ g.fillStyle=grad;g.fillRect(0,0,W,H);
+ const sc=Math.min(W,H)/130,cx=W/2,cy=H/2;
+ g.strokeStyle="rgba(255,255,255,.25)";g.lineWidth=1;
+ for(let i=-6;i<=6;i++){g.beginPath();g.moveTo(cx+i*16*sc,0);g.lineTo(cx+i*16*sc,H);g.stroke();
+  g.beginPath();g.moveTo(0,cy+i*16*sc);g.lineTo(W,cy+i*16*sc);g.stroke();}
+ for(const o of world.objects){const x=cx+(o.x-px)*sc,y=cy+(o.z-pz)*sc;
+  if(x<-30||x>W+30||y<-30||y>H+30)continue;const r=Math.max(7,(o.s||1)*sc*2.2);
+  g.fillStyle=FB_COLORS[o.type]||"#fff";g.strokeStyle="rgba(8,14,34,.55)";g.lineWidth=2;
+  g.beginPath();g.arc(x,y,r,0,7);g.fill();g.stroke();
+  g.fillStyle="#0b1226";g.font="900 "+Math.max(10,r)+"px system-ui";g.textAlign="center";g.textBaseline="middle";
+  g.fillText((o.type||"?")[0].toUpperCase(),x,y+1);}
+ g.fillStyle="#7c3aed";g.strokeStyle="#fff";g.lineWidth=3;
+ g.beginPath();g.arc(cx,cy,13,0,7);g.fill();g.stroke();
+ g.fillStyle="#ffb020";g.beginPath();g.arc(cx,cy-4,6,0,7);g.fill();
+ g.fillStyle="#0b1226";g.font="900 13px system-ui";g.textAlign="center";
+ g.fillText("YOU",cx,cy+26);}
+window.__dreamStart=()=>{playing=true;$("menu").style.display="none";toast(degraded?"🗺 2D map mode — B builds. Y talks. Rooms and sharing still work.":"🌌 Walk with the stick. B builds. Y talks. X uses portals.");};
 window.__dreamWorlds=showWorlds;
 if(window.__dreamShell){window.__dreamShell.ready=true;
  if(window.__dreamShell.playing)playing=true;}
@@ -1141,7 +1181,9 @@ function showModes(){ensureWorld();
   applyAvatar();save();});}
 
 /* ---- gallery covers + IndexedDB worlds ---- */
-function captureCover(){try{renderer.render(scene,camera);
+function captureCover(){try{if(degraded){drawFallback();const fc=$("fallbackCv");
+   return fc?fc.toDataURL("image/jpeg",0.65):null;}
+ renderer.render(scene,camera);
  const src=renderer.domElement;const c=document.createElement("canvas");
  c.width=360;c.height=225;const g=c.getContext("2d");
  const s=Math.max(360/src.width,225/src.height);
@@ -1404,8 +1446,10 @@ async function showConsole(){ensureWorld();const packed=pack(world);
  :"<p>No checkpoints yet.</p>")+
  `<h3>⚠️ Errors seen</h3>`+(errorLog.length?errorLog.slice(-5).map(e=>
   `<div class="mono">${e}</div>`).join(""):"<p>None. Clean run.</p>"));
- $("shotBtn").onclick=()=>{renderer.render(scene,camera);
-  const a=document.createElement("a");a.href=renderer.domElement.toDataURL("image/png");
+ $("shotBtn").onclick=()=>{const a=document.createElement("a");
+  if(degraded){drawFallback();const fc=$("fallbackCv");if(!fc)return toast("📸 No view to capture right now.");
+   a.href=fc.toDataURL("image/png");}
+  else{renderer.render(scene,camera);a.href=renderer.domElement.toDataURL("image/png");}
   a.download="dream-world.png";a.click();toast("📸 Screenshot saved!");};
  $("botBtn").onclick=()=>{runBot();$("sheet").classList.remove("open");};
  $("planGo").onclick=()=>{dreamBuild();showConsole();};
@@ -2959,7 +3003,7 @@ window.__dreamFinal={showAvatar,setShapePreset,applyAvatarShape,
   place:world.currentPlace,instances:Object.keys(world.instances),
   bindings:world.bindings.length,mods:world.mods.slice(),
   taste:Object.assign({},world.taste),hudRows:world.hudRows.length,
-  netKind,netPeers,objects:world.objects.length,coins})};
+  netKind,netPeers,degraded,objects:world.objects.length,coins})};
 const demo3=new URLSearchParams(location.search).get("demo");
 if(demo3){setTimeout(()=>{try{
  if(demo3==="avatar"){setShapePreset("Tall");showAvatar();}
