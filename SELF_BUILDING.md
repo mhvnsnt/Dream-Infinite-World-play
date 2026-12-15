@@ -76,13 +76,13 @@ license, and what is actually wired in the game today. Full studies:
 
 ## Next slices toward 100%
 
-1. Boss-asset preset cards (GLBs from his repos into the Model Tray).
+1. ~~Boss-asset preset cards~~ DONE 2026-12-14 final pass (8 preset cards, real repo GLBs).
 2. Internet co-build op channel + second-peer proof on a real network
    (same-device merge/cursors proven; Trystero world-send wired).
-3. Full rigid-body physics solver depth; avatar body shapes.
+3. ~~Avatar body shapes~~ DONE; rigid-body-lite DONE, full solver rotation/joints depth remains.
 4. Repo gallery feed (local gallery + covers wired now; hosted feed
    needs a hosting call).
-5. Wisps to 8 agent lanes; skill playbooks as cards; crew proposals.
+5. ~~Wisps to 8; skill playbooks; crew proposals~~ DONE 2026-12-14 final pass.
 
 ## ALL PARTS checklist (boss correction 2026-12-14: all parts, not best parts)
 
@@ -139,23 +139,60 @@ midnight/quest/voxel/top-down/side view/score. New demo doors:
 ?demo=quest|day|inspector|events|bricks|voxel|top|side|gallery|model|
 cobuild|console|bot.
 
+### Final partials pass wired 2026-12-14 (boss: keep building the last partials)
+🧍 Avatar body shapes (Hero/Slim/Stocky/Tall/Kid/Giant presets +
+height/width/head/arm/leg sliders, live + saved + share-link);
+📦 ZIP export/import in-browser (game HTML + world.yaml + world.json +
+state.json + README + manifest with SHA-256; ZIP import rebuilds the
+world live); 🛠 Studio file-tree tabs (Files / Inspector / API / State /
+Export — world.yaml and world.json open live-editable and apply with no
+reload, Babylon-style inspector tabs Transform/Material/Behavior/Script);
+🤖 wisps 3→8 agent lanes (Builder/Decorator/Guide/Gardener/Architect/
+Engineer/Artist/Scout, send one or all, full log); 📖 skill playbooks
+as cards (Castle Town, Race Day, Party Night, Sky Base, Forest Village
+— stepped, logged) + 👅 Savi taste profile learned from playbooks and
+crew approvals; 🧑‍🤝‍🧑 crew proposals (crew reads the world, proposes
+next build with reasons, approve/skip, taste-sorted); 💎 local currency
+Dream Gems (exchange coins↔gems, gem kits, quests pay a gem, creator
+ledger); 🧩 creator mods (Night Party / Coin Rain / Giant Trees / Spin
+World packs + save-your-own mod from a piece's bricks); 🗂 per-place
+config (each place own clock/weather/gravity, applied on portal travel)
++ place instances (separate saved copies of a place, switch live);
+📦 rigid-body-lite solver (dynamic pieces: gravity per place, bounce,
+friction, stacking support, player-bump shove; drop-crates demo);
+💾 state split (player/economy/progress/settings separate from world
+rows, state.json in ZIP + Studio tab); 🖼 HUD rows depth (add/remove/
+reorder/resize/hide rows — score/quest/gems/coins/clock/custom words,
+rendered live); 🔌 MCP-style API depth (window.DREAM_API: 12 tools with
+tools/list + tools/call JSON-RPC-style envelope, testable in Studio);
+⭐ boss-repo preset model cards in the Model Tray (Bannon, Atlas Vance,
+Base Fighter, MDickie Fighter, Ladder, Table, Laura Matsuda, Karlach —
+real GLB URLs from the boss's own public repos, sizes labeled);
+🌐 repo gallery feed (live GitHub listing of the boss's public game
+repos with play links); 🗺 tldraw-pattern planner (top-down drag map,
+snap grid, bindings — bound pieces travel together; pattern only, no
+SDK embedded); ✏️ editor depth (syntax highlight with unknown-word
+marking, Tab autocomplete of brick words, find/replace, line errors —
+CodeMirror-pattern rebuilt ours, no foreign editor embedded);
+🌐 internet co-build op channel (Trystero with named nostr relays +
+PeerJS host/guest fallback; ops + presence cursors travel peer-to-peer,
+connection log in 🏠 Room). Talk grammar: crates/physics, zip, playbook,
+crew, wisps, gems, avatar/tall/slim/stocky/giant, studio, planner,
+places, mods. New demo doors: ?demo=avatar|zip|studio|wisps|playbook|
+crew|gems|places|physics|planner|presets|api|mods|hudrows|bricks3.
+
 ### Partial — core wired, depth remaining (disposition: keep building)
-HUD rows depth; per-place config/instances/persistence modes; state
-split; physics solver depth (solid blocking + gravity fall now, full
-rigid-body solver next); Savi taste (local agent + outside Muse
-lanes); wisps (3 agents now, 8 lanes next); skill playbooks as cards;
-creator mods; boss-asset tray presets from his repos (GLB link/file
-loading wired now, repo gallery presets next); avatar body shapes
-(outfit colors now); feed repo gallery (local gallery + covers now);
-currency/shop (local now); crew proposals; MCP-style JS API depth
-(window.DREAM + __dreamDepth now); Replit file-tree/console tabs;
-internet co-build op channel (same-device op merge + cursors proven
-with a real second tab; Trystero 0.21.5 MIT now vendored in
-`vendor/trystero-nostr.js` so rooms need no CDN — it loads and joins,
-but peer discovery did not complete within 120s from the build VM,
-so second internet peer remains pending a real-network check); PlayCanvas ZIP export (single-file HTML + YAML +
-manifest now); Babylon inspector tabs depth; tldraw planner/bindings
-(snap now); CodeMirror proper (line-number bricks editor now).
+Internet second-peer discovery on a real network (op channel + PeerJS
+fallback wired and joining; same-device merge/cursors proven — see
+proof notes; discovery from the build VM is the named blocker, needs a
+real-network check after landing); full rigid-body solver depth beyond
+rigid-body-lite (rotation dynamics, joints); Savi taste beyond
+playbook/crew learning (frontier taste = impossible-static below);
+hosted repo gallery counts/reviews (local + live repo listing now;
+hosted feed needs a server call); CodeMirror proper embedding (editor
+depth equivalent wired; embedding foreign editors stays in the
+impossible-static list); Babylon scene-graph depth beyond inspector
+tabs; tldraw bindings beyond planner move-together (constraints graph).
 
 ### Impossible on static/no-server — named substitute, never faked
 Hosted always-on rooms/crons (catch-up on open); frontier AI in-page
@@ -181,8 +218,9 @@ agent team, undo, download, outliner, and the 2026-12-14 depth pass
 above (quests, day/weather, inspector/gizmo, events/variables, bricks
 editor, modes/avatar, gallery covers/IndexedDB, GLB/picture/sound tray
 + manifest + prefabs, co-build cursors/op-merge, console/health,
-plan preview, checkpoints, bot). Partial: depth items listed above,
-each with a buildable next step. Impossible-static: 22, each with
+plan preview, checkpoints, bot). Partial: the short depth list above,
+each with a buildable next step; the final-partials pass moved the
+rest to Wired/proven. Impossible-static: 22, each with
 named free substitute. Nothing omitted, no numbers faked: the 161
 denominator is unchanged; depth items moved from Partial to Wired,
 they were not new parts invented to inflate the count.
